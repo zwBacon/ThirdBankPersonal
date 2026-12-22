@@ -1,0 +1,16 @@
+# Spring Cloud Bootstrap 阶段（先于 application.yml 加载）
+# 依赖：pom.xml 已有 spring-cloud-starter-bootstrap
+spring:
+  application:
+    name: bank-product-service
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        file-extension: yml
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        shared-configs:
+          - data-id: bank-common.yml
+            refresh: true

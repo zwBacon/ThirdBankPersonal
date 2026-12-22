@@ -1,0 +1,184 @@
+# ============================================================
+# application.yml
+# 职责：网关运行期配置（除 Nacos Config 地址外）。
+# 对齐：响应时间格式 yyyy-MM-dd HH:mm:ss:SSS；日志 pattern 与产品中心一致。
+#
+# 路由来源优先级（GATEWAY_SPEC 第 2 章）：
+#   1. Nacos Config gateway-routes.json（有有效配置时由 DynamicRouteService 管理）
+#   2. 下方 spring.cloud.gateway.routes（Nacos 无配置时的静态兜底）
+# 开发阶段 Nacos 未配置时，本文件的路由生效；DynamicRouteService 空配置时保留不覆盖。
+# ============================================================
+server:
+  port: 9001
+
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+
+    gateway:
+      discovery:
+        locator:
+          # 关闭自动路由：路由统一由 Nacos 或下方 routes 显式声明
+          enabled: false
+
+      # --------------------------------------------------------
+      # 路由集中管理（GATEWAY_SPEC 第 2 章）
+      # - 按前端接口清单（FRONTEND_SPEC 第 10 章）给出产品中心 + IAM 路由
+      # - StripPrefix=2 剥离 /api/{service} 两段
+      # - Retry 仅对 GET 生效（methods: GET），写接口不重试
+      # - 生产接入 Nacos gateway-routes.json 后，本段作为兜底保留即可
+      # --------------------------------------------------------
+      routes:
+        # ================= 产品中心 =================
+        - id: product-center
+          uri: lb://bank-product-service
+          predicates:
+            - Path=/api/product-center/**
+          filters:
+            - StripPrefix=2
+            - name: Retry
+              args:
+                retries: 2
+                statuses: BAD_GATEWAY,GATEWAY_TIMEOUT
+                methods: GET
+                backoff:
+                  firstBackoff: 50ms
+                  maxBackoff: 200ms
+                  factor: 2
+                  basedOnPreviousValue: false
+            - name: CircuitBreaker
+              args:
+                name: productCenterCB
+                fallbackUri: forward:/fallback
+
+        # ================= IAM / 配置中心（登录、菜单、权限） =================
+        - id: iam
+          uri: lb://bank-iam-service
+          predicates:
+            - Path=/api/iam/**
+          filters:
+            - StripPrefix=2
+            - name: Retry
+              args:
+                retries: 1
+                statuses: BAD_GATEWAY,GATEWAY_TIMEOUT
+                methods: GET
+            - name: CircuitBreaker
+              args:
+                name: iamCB
+                fallbackUri: forward:/fallback
+
+  codec:
+    # 请求体内存上限，防止大包打爆网关（默认 256KB，这里放宽到 10MB）
+    max-in-memory-size: 10MB
+
+# ============================================================
+# 网关业务配置（GATEWAY_SPEC 第 8 章配置项清单）
+# ============================================================
+gateway:
+  biz:
+    auth:
+      # 🔴 生产环境必须为 true；仅本地/测试联调时可临时改为 false
+      # 关闭后：剥离客户端伪造的用户 Header，注入 mock-* 作为测试用户
+      # 启动时若 enabled=false 且激活 prod/production profile，应用直接启动失败
+      enabled: false
+      # 以下五项仅在 enabled=false 时生效，用于联调身份，生产禁止配置
+      mock-user-id: "9999"
+      mock-user-name: "联调用户"
+      mock-user-role: "ADMIN,USER"
+      mock-org-code: "ORG-HQ"
+      mock-permissions: "*"
+
+    jwt:
+      # 🔴 生产环境必须通过 Nacos Config 注入 JWT_SECRET，禁止使用默认值
+      secret: ${JWT_SECRET:local-dev-only-placeholder-jwt-secret-change-me-in-production}
+      expire-seconds: 7200
+      issuer: ufs-core
+
+    # 白名单路径（Ant 风格）
+    # - /api/iam/auth/login          账号密码登录
+    # - /api/iam/auth/direct-login   联调超级管理员直接登录
+    # - /actuator/health             仅健康检查，其余 Actuator 端点不开放
+    # 说明：白名单命中后 JwtAuthFilter 会先剥离伪造 X-User-* 头再放行
+    whitelist:
+      - /api/iam/login
+      - /api/iam/auth/login
+      - /api/iam/auth/direct-login
+      - /actuator/health
+      - /favicon.ico
+
+    rate-limit:
+      default-qps: 100
+      burst-capacity: 200
+
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 100
+      wait-duration-seconds: 10
+
+    # 超时配置唯一来源：通过 HttpClientConfig 编程式注入
+    # 禁止在 yml 中重复配置 spring.cloud.gateway.httpclient 超时
+    timeout:
+      connect-ms: 3000
+      response-ms: 10000
+
+    pass-through-headers:
+      - X-User-Id
+      - X-User-Name
+      - X-User-Role
+      - X-User-Org-Code
+      - X-User-Permissions
+      - X-Trace-Id
+
+  cors:
+    # 生产环境必须精确指定域名，禁止 *
+    allowed-origins: ${CORS_ORIGIN:http://localhost:5173}
+    allowed-methods: "*"
+    allowed-headers: "*"
+    allow-credentials: true
+    max-age: 3600
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+  tracing:
+    sampling:
+      # 开发 1.0，生产 0.1
+      probability: ${TRACING_SAMPLING:0.1}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: ${gateway.biz.circuit-breaker.sliding-window-size}
+        failure-rate-threshold: ${gateway.biz.circuit-breaker.failure-rate-threshold}
+        wait-duration-in-open-state: ${gateway.biz.circuit-breaker.wait-duration-seconds}s
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: ${gateway.biz.timeout.response-ms}ms
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{traceId:-}] %-5level %logger{36} - %msg%n"

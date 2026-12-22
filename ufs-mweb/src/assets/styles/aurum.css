@@ -1,0 +1,685 @@
+/* ============================================================
+   AURUM 全局页面骨架 · v2（方案 B · 紫曜石）
+   深骨架 + 浅内容：所有颜色走 variables.css 的 token
+   ⚠️ 白底硬编码禁令：本文件禁止 background: #fff / #fafafa / rgba(255,255,255,...)
+   ⚠️ color: #fff 仅用于「深紫底上的白字」（主按钮 / active tab / active page），属方案 B §6 明确要求
+   ============================================================ */
+
+/* ═══════════ 页面根容器 ═══════════ */
+.au-page {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+}
+
+/* 内容区统一宽度：页面内部不得再叠加左右 padding / 更小 max-width，
+   避免侧栏与内容之间出现大片空白（产品中心各页原 32~36px 内边距已统一移除） */
+.main-content .au-page.au-page {
+  max-width: 1680px;
+  padding: 0;
+}
+
+/* ═══════════ 页头工具条（面包屑 + 操作，一行）═══════════ */
+.au-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+/* 面包屑 */
+.au-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}
+
+.au-breadcrumb a,
+.au-breadcrumb .au-breadcrumb-link {
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color var(--transition);
+  text-decoration: none;
+}
+
+.au-breadcrumb a:hover,
+.au-breadcrumb .au-breadcrumb-link:hover {
+  color: var(--primary);
+}
+
+.au-breadcrumb .au-breadcrumb-sep {
+  width: 11px;
+  height: 11px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+.au-breadcrumb .au-breadcrumb-current {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* [v2.1.0] 方案 A：面包屑附加元信息（数量/口径等） */
+.au-breadcrumb .au-breadcrumb-meta {
+  margin-left: 10px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 操作按钮组 */
+.au-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ═══════════ 按钮（方案 B §6：去投影）═══════════ */
+.au-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-btn);
+  background: var(--primary);
+  color: #fff; /* 深紫底白字，方案 B §6 主按钮规范 */
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background var(--transition),
+    transform 120ms ease;
+  white-space: nowrap;
+}
+
+.au-btn-primary svg {
+  width: 13px;
+  height: 13px;
+}
+
+.au-btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.au-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.au-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.au-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-btn);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+
+.au-btn-ghost svg {
+  width: 13px;
+  height: 13px;
+}
+
+.au-btn-ghost:hover {
+  background: var(--primary-soft);
+  border-color: var(--border-strong);
+  color: var(--primary);
+}
+
+.au-btn-ghost.small {
+  padding: 6px 11px;
+  font-size: 11.5px;
+}
+
+.au-btn-ghost.danger {
+  color: var(--danger);
+  border-color: rgba(198, 40, 40, 0.2);
+}
+
+.au-btn-ghost.danger:hover {
+  background: var(--danger-soft);
+  border-color: rgba(198, 40, 40, 0.35);
+}
+
+.au-btn-text {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 6px 10px;
+  transition: color var(--transition);
+}
+
+.au-btn-text:hover {
+  color: var(--primary);
+}
+
+/* 小图标按钮（表格行操作）*/
+.au-btn-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--text-tertiary);
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.au-btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.au-btn-icon:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.au-btn-icon.danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ═══════════ KPI 平铺行（分隔线代替卡片）═══════════ */
+.au-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.au-kpi-item {
+  padding: 4px 20px;
+  min-width: 0;
+  position: relative;
+}
+
+.au-kpi-item:first-child {
+  padding-left: 0;
+}
+
+.au-kpi-item:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--border);
+}
+
+.au-kpi-label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.au-kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  font-family: 'Aeonik', 'Outfit', sans-serif;
+  white-space: nowrap;
+}
+
+.au-kpi-value small {
+  font-size: 13px;
+  font-weight: 600;
+  margin-left: 1px;
+  color: var(--text-tertiary);
+}
+
+.au-kpi-value.success {
+  color: var(--success);
+}
+.au-kpi-value.warning {
+  color: var(--warning);
+}
+.au-kpi-value.muted {
+  color: var(--text-secondary);
+}
+.au-kpi-value.danger {
+  color: var(--danger);
+}
+
+/* ═══════════ 分段 Tab 行 ═══════════ */
+.au-tabs-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+/* 方案 B §6：容器底色 rgba(107,63,191,0.04) */
+.au-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: rgba(107, 63, 191, 0.04);
+  border-radius: 9px;
+  flex-wrap: wrap;
+}
+
+.au-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+
+.au-tab:hover {
+  color: var(--primary);
+}
+
+/* 方案 B §6：active 白底 + 主色字，去阴影只留 1px 边 */
+.au-tab.active {
+  background: var(--bg-panel);
+  color: var(--primary);
+  font-weight: 600;
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+
+.au-tab-count {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.au-tab.active .au-tab-count {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.au-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.au-selected-info {
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 0 4px;
+}
+
+.au-selected-info b {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* ═══════════ 筛选栏 ═══════════ */
+.au-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.au-filter-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+  height: 34px;
+  padding: 0 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  transition: all var(--transition);
+}
+
+.au-filter-search:focus-within {
+  background: var(--bg-panel);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-ring);
+}
+
+.au-filter-search svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.au-filter-search input {
+  flex: 1;
+  border: none;
+  background: none;
+  outline: none;
+  font-size: 12px;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.au-filter-search input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.au-filter-select {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  outline: none;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.au-filter-select:focus {
+  border-color: var(--primary);
+  background: var(--bg-panel);
+}
+
+/* ═══════════ 表格（方案 B §5：thead 0.03、tr:hover 0.04、激光边）═══════════ */
+.au-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 4px;
+}
+
+.au-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.au-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+  background: rgba(107, 63, 191, 0.03);
+}
+
+.au-table td {
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.au-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.au-table tbody tr:hover td {
+  background: rgba(107, 63, 191, 0.04);
+}
+
+/* 方案 B §7：边框激光——行 hover 左侧 2px 主色竖条，替代位移 */
+.au-table tbody tr:hover td:first-child {
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+/* 选中态用 primary-soft（0.10），比 hover 更明确 */
+.au-table tbody tr.is-selected td {
+  background: var(--primary-soft);
+}
+
+/* 表格 checkbox */
+.au-table .au-checkbox {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+/* 空态 */
+.au-table-empty {
+  text-align: center;
+  padding: 48px 14px !important;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.au-table-empty svg {
+  width: 32px;
+  height: 32px;
+  display: block;
+  margin: 0 auto 10px;
+  opacity: 0.5;
+}
+
+/* ═══════════ 分页 ═══════════ */
+.au-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.au-pagination-info {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.au-pagination-info b {
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-pagination-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.au-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.au-page-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.au-page-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--primary);
+}
+
+.au-page-btn.active {
+  background: var(--primary);
+  color: #fff; /* 深紫底白字，方案 B §6 分页规范 */
+  font-weight: 600;
+  border-color: var(--primary);
+}
+
+.au-page-btn.active:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
+.au-page-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.au-page-btn.num {
+  min-width: 30px;
+  justify-content: center;
+  padding: 0 8px;
+}
+
+/* ═══════════ 内容面板（方案 B §5 + 硬约束 2）═══════════ */
+/* 卡片 hover：border 加深 + ring，不做位移、不做背景变白 */
+.au-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.au-panel:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--border-ring);
+}
+
+/* ═══════════ 文本辅助 ═══════════ */
+.au-num {
+  font-variant-numeric: tabular-nums;
+}
+.au-muted {
+  color: var(--text-tertiary);
+}
+
+/* ═══════════ 空/错态在深骨架上的兼容 ═══════════ */
+.au-page .empty-state,
+.au-page .error-state {
+  color: var(--text-tertiary);
+}
+
+/* ═══════════ 响应式 ═══════════ */
+@media (max-width: 768px) {
+  .au-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .au-kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px 0;
+  }
+
+  .au-kpi-item {
+    padding: 0 18px;
+  }
+
+  .au-kpi-item:not(:first-child)::before {
+    display: none;
+  }
+
+  .au-kpi-item:nth-child(2n) {
+    border-right: none;
+  }
+}
+
+/* ═══════════ 打印：白底黑字去装饰（硬约束 3）═══════════ */
+/* main.css 已做全局 print 重置；此处仅补充 au-* 层语义 */
+@media print {
+  .au-panel,
+  .au-btn-ghost,
+  .au-filter-search,
+  .au-filter-select {
+    background: #fff !important;
+    border-color: #ccc !important;
+    box-shadow: none !important;
+  }
+
+  .au-btn-primary {
+    background: #000 !important;
+    color: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .au-tabs {
+    background: transparent !important;
+  }
+
+  .au-tab.active {
+    background: #fff !important;
+    color: #000 !important;
+    border-color: #ccc !important;
+  }
+
+  .au-table th {
+    background: #f5f5f5 !important;
+    color: #000 !important;
+    border-bottom: 1px solid #ccc !important;
+  }
+
+  .au-table tbody tr:hover td,
+  .au-table tbody tr.is-selected td {
+    background: transparent !important;
+  }
+
+  .au-table tbody tr:hover td:first-child {
+    box-shadow: none !important;
+  }
+}

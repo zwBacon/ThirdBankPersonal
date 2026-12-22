@@ -1,0 +1,293 @@
+/* 配置中心页面通用样式（与 AURUM 主题变量保持一致） */
+.cfg-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+  min-height: 100%;
+}
+
+.cfg-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cfg-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cfg-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cfg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cfg-input,
+.cfg-select {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+}
+
+.cfg-input:focus,
+.cfg-select:focus {
+  border-color: var(--accent, #7c5cff);
+}
+
+.cfg-btn {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cfg-btn:hover {
+  border-color: var(--accent, #7c5cff);
+  color: var(--accent, #7c5cff);
+}
+
+.cfg-btn.primary {
+  color: #fff;
+  background: var(--accent, #7c5cff);
+  border-color: var(--accent, #7c5cff);
+}
+
+.cfg-btn.primary:hover {
+  opacity: 0.88;
+  color: #fff;
+}
+
+.cfg-btn.danger {
+  color: #d64545;
+  border-color: rgba(214, 69, 69, 0.4);
+}
+
+.cfg-btn.ghost {
+  background: transparent;
+}
+
+.cfg-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cfg-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: auto;
+}
+
+.cfg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.cfg-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: var(--bg-subtle, rgba(124, 92, 255, 0.04));
+  border-bottom: 1px solid var(--border);
+}
+
+.cfg-table td {
+  padding: 11px 14px;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.cfg-table tbody tr:hover {
+  background: rgba(124, 92, 255, 0.04);
+}
+
+.cfg-table .actions {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.cfg-link {
+  padding: 0;
+  font-size: 13px;
+  color: var(--accent, #7c5cff);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.cfg-link.danger {
+  color: #d64545;
+}
+
+.cfg-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: rgba(124, 92, 255, 0.1);
+  color: var(--accent, #7c5cff);
+}
+
+.cfg-tag.gray {
+  color: var(--text-secondary);
+  background: rgba(120, 120, 140, 0.12);
+}
+
+.cfg-tag.green {
+  color: #1f9d63;
+  background: rgba(31, 157, 99, 0.12);
+}
+
+.cfg-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 20px 22px;
+  overflow: auto;
+}
+
+.cfg-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cfg-form input,
+.cfg-form select {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+}
+
+.cfg-form input:focus,
+.cfg-form select:focus {
+  border-color: var(--accent, #7c5cff);
+}
+
+.cfg-form .full {
+  grid-column: 1 / -1;
+}
+
+.cfg-check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  max-height: 220px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.cfg-check-list label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.cfg-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+}
+
+.cfg-empty {
+  padding: 40px 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.cfg-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cfg-split {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 14px;
+  min-height: 0;
+}
+
+.cfg-notice {
+  padding: 12px 14px;
+  font-size: 12px;
+  color: #8a6100;
+  background: rgba(255, 193, 7, 0.12);
+  border: 1px solid rgba(255, 193, 7, 0.35);
+  border-radius: 10px;
+}
+
+.cfg-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+.cfg-stat {
+  padding: 18px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.cfg-stat .label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cfg-stat .value {
+  margin-top: 8px;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary);
+}

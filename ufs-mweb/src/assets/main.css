@@ -1,0 +1,124 @@
+@import './styles/variables.css';
+@import './base.css';
+
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* ★ 重置 button 浏览器默认样式
+   （暗色系统下 ButtonFace 背景接近黑色，是"黑色方块"的根源） */
+button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* 链接：方案 B 主色，hover 加深；不再使用 Vue 默认的亮绿 */
+a,
+.green {
+  text-decoration: none;
+  color: var(--primary);
+  transition: color var(--transition);
+}
+
+@media (hover: hover) {
+  a:hover,
+  .green:hover {
+    color: var(--primary-hover);
+  }
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-base); /* 全局唯一底色 */
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+/* src/main.css 中 */
+body {
+  background-color: var(--bg-base);
+  /* 删掉 background-image: radial-gradient(...) */
+  color: var(--text-primary);
+  overflow: hidden;
+  height: 100vh;
+}
+
+.page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  padding: 20px;
+}
+
+/* === 打印：白底黑字去装饰（硬约束 3） === */
+@media print {
+  body {
+    background: #fff !important;
+    background-image: none !important;
+    color: #000 !important;
+  }
+
+  .top-nav,
+  .sidebar,
+  .au-actions,
+  .au-tabs,
+  .au-filter-bar,
+  .au-pagination,
+  .au-btn-primary,
+  .au-btn-ghost,
+  .au-btn-text,
+  .au-btn-icon,
+  .skeleton-loader {
+    display: none !important;
+  }
+
+  .main-content {
+    padding: 0 !important;
+  }
+
+  .au-page-header {
+    border-bottom: 1px solid #ccc !important;
+  }
+
+  .au-table th {
+    background: #f5f5f5 !important;
+    color: #000 !important;
+    border-bottom: 1px solid #ccc !important;
+  }
+
+  .au-table td {
+    color: #000 !important;
+    border-bottom: 1px solid #eee !important;
+  }
+
+  .au-table tbody tr:hover td {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .au-kpi-item:not(:first-child)::before {
+    background: #eee !important;
+  }
+
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

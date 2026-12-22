@@ -1,0 +1,54 @@
+server:
+  port: 7000
+  shutdown: graceful
+spring:
+  application:
+    name: customer-service
+  profiles:
+    active: dev
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        namespace: public
+        username: nacos
+        password: nacos
+      config:
+        server-addr: localhost:8848
+        namespace: public
+        file-extension: yml
+        username: nacos
+        password: nacos
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/testalldata?currentSchema=public&stringtype=unspecified
+    username: postgres
+    password: 264017
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: customer-hikari-pool
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      max-lifetime: 600000
+      keepalive-time: 300000
+      connection-test-query: SELECT 1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: NULL
+  global-config:
+    db-config:
+      logic-delete-field: isDeleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0

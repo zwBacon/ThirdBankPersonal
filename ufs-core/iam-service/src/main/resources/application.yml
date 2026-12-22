@@ -1,0 +1,78 @@
+server:
+  port: 3444
+  shutdown: graceful
+spring:
+  application:
+    name: bank-iam-service          # 对齐网关 lb://bank-iam-service
+  profiles:
+    active: dev
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        namespace: public
+        username: nacos
+        password: nacos
+      config:
+        server-addr: localhost:8848
+        namespace: public
+        file-extension: yml
+        username: nacos
+        password: nacos
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/global_config_center?currentSchema=public&stringtype=unspecified
+    username: postgres
+    password: 264017
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: customer-hikari-pool
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      max-lifetime: 600000
+      keepalive-time: 300000
+      connection-test-query: SELECT 1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: NULL
+  global-config:
+    db-config:
+      logic-delete-field: isDeleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# ============ Security 配置（来自公共模块） ============
+target:
+  security:
+    enabled: false                    # 启用安全配置（默认 true）
+    csrf-enabled: false              # 关闭 CSRF
+    session-strategy: STATELESS      # 无状态
+    basic-auth-enabled: true         # 开启 Basic Auth（方便调试）
+    whitelist:
+      # 配置中心登录接口
+      - /auth/direct-login
+      - /auth/login
+
+# ============ 配置中心安全参数 ============
+ufs:
+  security:
+    jwt:
+      # 生产环境必须通过环境变量 JWT_SECRET 覆盖
+      secret: ${JWT_SECRET:local-dev-only-placeholder-jwt-secret-change-me-in-production}
+      expire-seconds: 7200
+    super-admin:
+      # 初始化超级管理员（密码同时写入 sql/02_init_config_center.sql 的 BCrypt 哈希）
+      username: AurumMG
+      password: B9JHji$Hsx7127%T

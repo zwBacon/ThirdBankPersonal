@@ -1,0 +1,148 @@
+:root {
+  /* ==================== 1. 骨架层（Pearl Purple 白骨架） ==================== */
+  --bg-frame: #ffffff;
+  --bg-frame-hover: #f0ecf8;
+  --bg-frame-active: #e8e2f5;
+  --border-on-frame: #eae7f0;
+  --border-on-frame-strong: #d5cfe3;
+
+  /* ==================== 2. 内容层（珍珠画布） ==================== */
+  --bg-base: #f7f6fa;
+  --bg-subtle: #f0ecf8;
+  --bg-panel: #ffffff;
+  --bg-panel-hover: #fdfcff;
+
+  /* ==================== 3. 边框 ==================== */
+  --border: #eae7f0;
+  --border-strong: #d5cfe3;
+  --border-ring: rgba(129, 114, 184, 0.12);
+
+  /* ==================== 4. 文字 ==================== */
+  --text-primary: #282536;
+  --text-secondary: #858091;
+  --text-tertiary: #b8b2c7;
+  --text-on-frame: #282536;
+  --text-on-frame-secondary: #858091;
+  --text-on-frame-tertiary: #b8b2c7;
+
+  /* ==================== 5. 主色（Pearl Purple 低饱和紫） ==================== */
+  --primary: #8172b8;
+  --primary-hover: #6b5aa6;
+  --primary-soft: #f0ecf8;
+  --primary-ring: rgba(129, 114, 184, 0.12);
+
+  /* ==================== 6. 次级强调（金色） ==================== */
+  --accent-gold: #c9a063;
+  --accent-gold-soft: rgba(201, 160, 99, 0.12);
+
+  /* ==================== 7. 语义色 ==================== */
+  --success: #239b75;
+  --success-soft: #e8f5ef;
+  --warning: #c38a35;
+  --warning-soft: #fbf1df;
+  --danger: #d85e68;
+  --danger-soft: #fbe9eb;
+  --info: #477bd8;
+  --info-soft: #e9f0ff;
+
+  /* ==================== 8. 形状 / 过渡 ==================== */
+  --radius-panel: 6px;
+  --radius-btn: 6px;
+  --radius-tag: 999px;
+  --radius-input: 7px;
+
+  --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  --theme-transition: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ==================== 9. 兼容旧代码 ==================== */
+  --primary-old: #8172b8;
+  --dark: var(--text-primary);
+  --white: var(--bg-panel);
+  --glass-bg: var(--bg-panel);
+  --glass-border: var(--border);
+  --glass-shadow: none;
+  --glass-inner: none;
+  --blur: none;
+}
+
+/* ============================================================
+   多主题覆盖 · Pearl Purple 是默认（:root）
+   另外两套主题只覆盖主色系 + 边框 + 文字色，
+   保持「白色骨架 + 珍珠画布」的整体调性，仅换点缀色。
+   ============================================================ */
+
+/* === Cobalt Blue · 钴蓝（营销中心、存款中心数据区） === */
+[data-theme='cobalt'] {
+  --bg-frame-hover: #eaf0ff;
+  --bg-frame-active: #dde5ff;
+  --border-on-frame: #e3e8f2;
+  --border-on-frame-strong: #ced6e6;
+
+  --bg-base: #f7f9fc;
+  --bg-subtle: #eaf0ff;
+  --bg-panel-hover: #f5f8ff;
+
+  --border: #e3e8f2;
+  --border-strong: #ced6e6;
+  --border-ring: rgba(49, 88, 232, 0.12);
+
+  --text-primary: #19233d;
+  --text-secondary: #79849b;
+  --text-tertiary: #b0b9cc;
+  --text-on-frame: #19233d;
+  --text-on-frame-secondary: #79849b;
+  --text-on-frame-tertiary: #b0b9cc;
+
+  --primary: #3158e8;
+  --primary-hover: #1836a5;
+  --primary-soft: #eaf0ff;
+  --primary-ring: rgba(49, 88, 232, 0.12);
+
+  --info: #3158e8;
+  --info-soft: #eaf0ff;
+}
+
+/* === Aurora Purple · 极光紫（批量调度平台）
+      注意：浅色骨架不变，只让主色系走极光紫调。深色模式留给后续单独实现。 === */
+[data-theme='aurora'] {
+  --bg-frame-hover: #f0ecff;
+  --bg-frame-active: #e6dfff;
+  --border-on-frame: #e8e2f5;
+  --border-on-frame-strong: #d8ceeb;
+
+  --bg-base: #f8f5ff;
+  --bg-subtle: #f0ecff;
+  --bg-panel-hover: #fbf9ff;
+
+  --border: #e8e2f5;
+  --border-strong: #d8ceeb;
+  --border-ring: rgba(149, 117, 245, 0.12);
+
+  --text-primary: #241c3a;
+  --text-secondary: #7a6f92;
+  --text-tertiary: #b3a8c7;
+  --text-on-frame: #241c3a;
+  --text-on-frame-secondary: #7a6f92;
+  --text-on-frame-tertiary: #b3a8c7;
+
+  --primary: #9575f5;
+  --primary-hover: #7a54e0;
+  --primary-soft: #f0ecff;
+  --primary-ring: rgba(149, 117, 245, 0.12);
+
+  --success: #1d8a6a;
+  --success-soft: #e3f5ef;
+  --info: #5c8cf5;
+  --info-soft: #e9efff;
+}
+
+/* ============================================================
+   全局主题过渡（可选，下一步在 AurumLayout 启用 data-theme 后再受益）
+   只作用于最基础的色属性，避免 transition: all 引起的性能抖动。
+   ============================================================ */
+html,
+body {
+  transition:
+    background-color var(--theme-transition),
+    color var(--theme-transition);
+}

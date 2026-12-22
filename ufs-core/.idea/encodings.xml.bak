@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="Encoding" defaultCharsetForPropertiesFiles="UTF-8">
+    <file url="file://$PROJECT_DIR$/common-infrastructure-starter/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/customer-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/customer-service/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/deposit-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/deposit-service/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/gateway-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/gateway-service/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/iam-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/marketing-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/marketing-service/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/product-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/product-service/src/main/java/com/target/ufs/product/service/impl/reminder/ProductReminderRuleServiceImpl.java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/product-service/src/main/java/com/target/ufs/product/service/impl/shelf/ProductShelfServiceImpl.java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/product-service/src/main/java/com/target/ufs/product/service/impl/template/ProductTemplateServiceImpl.java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/product-service/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/regulatory-reporting-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/regulatory-reporting-service/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/src/main/resources" charset="UTF-8" />
+  </component>
+</project>

@@ -1,0 +1,19 @@
+# ============================================================
+# bootstrap.yml
+# 职责：在 application.yml 之前加载，用于引导 Nacos Config。
+# 说明：Spring Boot 3 + Nacos Config 标准做法，Nacos Config 地址只在此处配置。
+# 禁止：把 Nacos Config 地址写到 application.yml 中。
+# ============================================================
+spring:
+  application:
+    name: gateway-service
+
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        file-extension: yml
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        # 配置变更监听（DynamicRouteService 依赖该能力实现路由热刷新）
+        refresh-enabled: true

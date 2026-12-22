@@ -1,0 +1,526 @@
+{
+  "menus": [
+    {
+      "menuCode": "dashboard",
+      "menuName": "驾驶舱",
+      "menuType": "MENU",
+      "appCode": "PLATFORM",
+      "routeName": "dashboard",
+      "routePath": "/aurum/dashboard",
+      "component": "views/aurum/dashboard/DashboardView.vue",
+      "icon": "<path d=\"M4.5 15.5a7.5 7.5 0 1 1 15 0\"/><path d=\"M12 15.5l3.8-4.6\"/><path d=\"M4 19.5h16\"/>",
+      "sortNo": 1
+    },
+
+    {
+      "menuCode": "p-group-board",
+      "menuName": "产品看板",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M4.5 15.5a7.5 7.5 0 1 1 15 0\"/><path d=\"M12 15.5l3.8-4.6\"/><path d=\"M4 19.5h16\"/>",
+      "sortNo": 10
+    },
+    {
+      "menuCode": "p-board",
+      "menuName": "产品看板",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-board",
+      "routeName": "product-board",
+      "routePath": "/aurum/products/board",
+      "component": "modules/product-center/views/ProductBoardView.vue",
+      "permissionCode": "product:board:view",
+      "sortNo": 11
+    },
+    {
+      "menuCode": "p-board-shelf",
+      "menuName": "可售产品视图",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-board",
+      "routeName": "product-available",
+      "routePath": "/aurum/products/available",
+      "component": "modules/product-center/views/ProductAvailableView.vue",
+      "permissionCode": "product:available:view",
+      "sortNo": 12
+    },
+
+    {
+      "menuCode": "p-group-ledger",
+      "menuName": "产品台账",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M8 6h13M8 12h13M8 18h13\"/><path d=\"M3 6h.01M3 12h.01M3 18h.01\"/>",
+      "sortNo": 20
+    },
+    {
+      "menuCode": "p-list",
+      "menuName": "产品台账",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-ledger",
+      "routeName": "product-list",
+      "routePath": "/aurum/products/list",
+      "component": "modules/product-center/views/ProductListView.vue",
+      "permissionCode": "product:list:view",
+      "sortNo": 21
+    },
+
+    {
+      "menuCode": "p-group-create",
+      "menuName": "产品创建",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z\"/><path d=\"M12 11v6M9 14h6\"/>",
+      "sortNo": 30
+    },
+    {
+      "menuCode": "p-create-new",
+      "menuName": "新建产品",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-create",
+      "routeName": "product-create",
+      "routePath": "/aurum/products/create",
+      "component": "modules/product-center/views/ProductCreateView.vue",
+      "permissionCode": "product:create:view",
+      "sortNo": 31
+    },
+    {
+      "menuCode": "p-create-tpl",
+      "menuName": "产品模板",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-create",
+      "routeName": "product-template",
+      "routePath": "/aurum/products/template",
+      "component": "modules/product-center/views/ProductTemplateView.vue",
+      "permissionCode": "product:template:view",
+      "sortNo": 32
+    },
+    {
+      "menuCode": "p-create-catalog",
+      "menuName": "产品目录",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-create",
+      "routeName": "product-catalog",
+      "routePath": "/aurum/products/catalog",
+      "component": "modules/product-center/views/ProductCatalogView.vue",
+      "permissionCode": "product:catalog:view",
+      "sortNo": 33
+    },
+
+    {
+      "menuCode": "p-group-config",
+      "menuName": "产品配置",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1\"/>",
+      "sortNo": 40
+    },
+    {
+      "menuCode": "p-cfg-param",
+      "menuName": "产品参数",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-config",
+      "routeName": "product-param",
+      "routePath": "/aurum/products/param",
+      "component": "modules/product-center/views/ProductParamView.vue",
+      "permissionCode": "product:param:view",
+      "sortNo": 41
+    },
+    {
+      "menuCode": "p-cfg-doc-tpl",
+      "menuName": "文档模板管理",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-config",
+      "routeName": "product-doc-template",
+      "routePath": "/aurum/products/doc-template",
+      "component": "modules/product-center/views/DocTemplateView.vue",
+      "permissionCode": "product:doctemplate:view",
+      "sortNo": 42
+    },
+    {
+      "menuCode": "p-cfg-sale-file",
+      "menuName": "销售文件与附件",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-config",
+      "routeName": "product-sale-file",
+      "routePath": "/aurum/products/sale-file",
+      "component": "modules/product-center/views/SaleFileView.vue",
+      "permissionCode": "product:sale-file:view",
+      "sortNo": 43
+    },
+
+    {
+      "menuCode": "p-group-issue",
+      "menuName": "产品发行",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z\"/>",
+      "sortNo": 50
+    },
+    {
+      "menuCode": "p-issue-mgr",
+      "menuName": "发行与准入管理",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-issue",
+      "routeName": "product-issue",
+      "routePath": "/aurum/products/issue",
+      "component": "modules/product-center/views/ProductIssueView.vue",
+      "permissionCode": "product:issue:view",
+      "sortNo": 51
+    },
+    {
+      "menuCode": "p-issue-quota",
+      "menuName": "额度管理",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-issue",
+      "routeName": "product-quota",
+      "routePath": "/aurum/products/quota",
+      "component": "modules/product-center/views/ProductQuotaView.vue",
+      "permissionCode": "product:quota:view",
+      "sortNo": 52
+    },
+
+    {
+      "menuCode": "p-group-approval",
+      "menuName": "审批中心",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M9 11l3 3L22 4\"/><path d=\"M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11\"/>",
+      "sortNo": 60
+    },
+    {
+      "menuCode": "p-approval-center",
+      "menuName": "审批中心",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-approval",
+      "routeName": "product-approval",
+      "routePath": "/aurum/products/approval",
+      "component": "modules/product-center/views/ProductApprovalView.vue",
+      "permissionCode": "product:approval:view",
+      "sortNo": 61
+    },
+
+    {
+      "menuCode": "p-group-shelf",
+      "menuName": "产品上下架",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M21 8l-9-5-9 5v8l9 5 9-5V8z\"/>",
+      "sortNo": 70
+    },
+    {
+      "menuCode": "p-shelf-mgr",
+      "menuName": "上下架管理",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-shelf",
+      "routeName": "product-shelf",
+      "routePath": "/aurum/products/shelf",
+      "component": "modules/product-center/views/ProductShelfView.vue",
+      "permissionCode": "product:shelf:view",
+      "sortNo": 71
+    },
+    {
+      "menuCode": "p-shelf-channel",
+      "menuName": "渠道发布",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-shelf",
+      "routeName": "product-channel",
+      "routePath": "/aurum/products/channel",
+      "component": "modules/product-center/views/ProductChannelView.vue",
+      "permissionCode": "product:channel:view",
+      "sortNo": 72
+    },
+
+    {
+      "menuCode": "p-group-expire",
+      "menuName": "到期管理",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/>",
+      "sortNo": 80
+    },
+    {
+      "menuCode": "p-exp-warn",
+      "menuName": "到期预警",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-expire",
+      "routeName": "product-expire-warn",
+      "routePath": "/aurum/products/expire-warn",
+      "component": "modules/product-center/views/ProductExpireWarnView.vue",
+      "permissionCode": "product:expire:view",
+      "sortNo": 81
+    },
+    {
+      "menuCode": "p-exp-renew",
+      "menuName": "续作管理",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-expire",
+      "routeName": "product-renew",
+      "routePath": "/aurum/products/renew",
+      "component": "modules/product-center/views/ProductRenewView.vue",
+      "permissionCode": "product:renew:view",
+      "sortNo": 82
+    },
+    {
+      "menuCode": "p-exp-remind",
+      "menuName": "到期提醒",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-expire",
+      "routeName": "product-expire-remind",
+      "routePath": "/aurum/products/expire-remind",
+      "component": "modules/product-center/views/ProductExpireRemindView.vue",
+      "permissionCode": "product:remind:view",
+      "sortNo": 83
+    },
+
+    {
+      "menuCode": "p-group-report",
+      "menuName": "产品报表",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M3 3v18h18\"/>",
+      "sortNo": 90
+    },
+    {
+      "menuCode": "p-rpt-sales",
+      "menuName": "销售统计",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-report",
+      "routeName": "product-sales",
+      "routePath": "/aurum/products/sales",
+      "component": "modules/product-center/views/ProductSalesView.vue",
+      "permissionCode": "product:sales:view",
+      "sortNo": 91
+    },
+    {
+      "menuCode": "p-rpt-profit",
+      "menuName": "收益分析",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-report",
+      "routeName": "product-profit",
+      "routePath": "/aurum/products/profit",
+      "component": "modules/product-center/views/ProductProfitView.vue",
+      "permissionCode": "product:profit:view",
+      "sortNo": 92
+    },
+    {
+      "menuCode": "p-rpt-hold",
+      "menuName": "客户持有",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-report",
+      "routeName": "product-holding",
+      "routePath": "/aurum/products/holding",
+      "component": "modules/product-center/views/ProductHoldingView.vue",
+      "permissionCode": "product:holding:view",
+      "sortNo": 93
+    },
+    {
+      "menuCode": "p-rpt-eval",
+      "menuName": "产品后评价",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-report",
+      "routeName": "product-evaluation",
+      "routePath": "/aurum/products/evaluation",
+      "component": "modules/product-center/views/ProductEvaluationView.vue",
+      "permissionCode": "product:evaluation:view",
+      "sortNo": 94
+    },
+
+    {
+      "menuCode": "p-group-maintain",
+      "menuName": "产品维护",
+      "menuType": "DIRECTORY",
+      "appCode": "PRODUCT",
+      "icon": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>",
+      "sortNo": 100
+    },
+    {
+      "menuCode": "p-mnt-change",
+      "menuName": "产品变更",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-maintain",
+      "routeName": "product-change",
+      "routePath": "/aurum/products/change",
+      "component": "modules/product-center/views/ProductChangeView.vue",
+      "permissionCode": "product:change:view",
+      "sortNo": 101
+    },
+    {
+      "menuCode": "p-mnt-disclosure",
+      "menuName": "信息披露管理",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-maintain",
+      "routeName": "product-disclosure",
+      "routePath": "/aurum/products/disclosure",
+      "component": "modules/product-center/views/DisclosureView.vue",
+      "permissionCode": "product:disclosure:view",
+      "sortNo": 102
+    },
+    {
+      "menuCode": "p-mnt-audit",
+      "menuName": "操作审计",
+      "menuType": "MENU",
+      "appCode": "PRODUCT",
+      "parentCode": "p-group-maintain",
+      "routeName": "product-audit",
+      "routePath": "/aurum/products/audit",
+      "component": "modules/product-center/views/ProductAuditView.vue",
+      "permissionCode": "product:audit:view",
+      "sortNo": 103
+    },
+
+    {
+      "menuCode": "config-overview",
+      "menuName": "配置概览",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "routeName": "config-overview",
+      "routePath": "/aurum/config/overview",
+      "component": "modules/config-center/views/ConfigOverviewView.vue",
+      "permissionCode": "config:overview:view",
+      "icon": "<path d=\"M3 3v18h18\"/><path d=\"M7 15l3-4 3 3 5-7\"/>",
+      "sortNo": 110
+    },
+    {
+      "menuCode": "c-group-access",
+      "menuName": "组织与权限",
+      "menuType": "DIRECTORY",
+      "appCode": "CONFIG",
+      "icon": "<path d=\"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/>",
+      "sortNo": 120
+    },
+    {
+      "menuCode": "c-apps",
+      "menuName": "业务中心",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-access",
+      "routeName": "config-apps",
+      "routePath": "/aurum/config/apps",
+      "component": "modules/config-center/views/ConfigAppView.vue",
+      "permissionCode": "config:app:view",
+      "sortNo": 121
+    },
+    {
+      "menuCode": "c-orgs",
+      "menuName": "机构管理",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-access",
+      "routeName": "config-orgs",
+      "routePath": "/aurum/config/orgs",
+      "component": "modules/config-center/views/ConfigOrgView.vue",
+      "permissionCode": "config:org:view",
+      "sortNo": 122
+    },
+    {
+      "menuCode": "c-depts",
+      "menuName": "部门管理",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-access",
+      "routeName": "config-depts",
+      "routePath": "/aurum/config/depts",
+      "component": "modules/config-center/views/ConfigDeptView.vue",
+      "permissionCode": "config:dept:view",
+      "sortNo": 123
+    },
+    {
+      "menuCode": "c-users",
+      "menuName": "用户管理",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-access",
+      "routeName": "config-users",
+      "routePath": "/aurum/config/users",
+      "component": "modules/config-center/views/ConfigUserView.vue",
+      "permissionCode": "config:user:view",
+      "sortNo": 124
+    },
+    {
+      "menuCode": "c-roles",
+      "menuName": "角色管理",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-access",
+      "routeName": "config-roles",
+      "routePath": "/aurum/config/roles",
+      "component": "modules/config-center/views/ConfigRoleView.vue",
+      "permissionCode": "config:role:view",
+      "sortNo": 125
+    },
+    {
+      "menuCode": "c-group-security",
+      "menuName": "菜单与权限",
+      "menuType": "DIRECTORY",
+      "appCode": "CONFIG",
+      "icon": "<rect x=\"3\" y=\"11\" width=\"18\" height=\"10\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>",
+      "sortNo": 130
+    },
+    {
+      "menuCode": "c-menus",
+      "menuName": "菜单管理",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-security",
+      "routeName": "config-menus",
+      "routePath": "/aurum/config/menus",
+      "component": "modules/config-center/views/ConfigMenuView.vue",
+      "permissionCode": "config:menu:view",
+      "sortNo": 131
+    },
+    {
+      "menuCode": "c-permissions",
+      "menuName": "权限管理",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-security",
+      "routeName": "config-permissions",
+      "routePath": "/aurum/config/permissions",
+      "component": "modules/config-center/views/ConfigPermissionView.vue",
+      "permissionCode": "config:permission:view",
+      "sortNo": 132
+    },
+    {
+      "menuCode": "c-group-dict",
+      "menuName": "数据字典",
+      "menuType": "DIRECTORY",
+      "appCode": "CONFIG",
+      "icon": "<path d=\"M4 19.5A2.5 2.5 0 0 1 6.5 17H20\"/><path d=\"M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z\"/>",
+      "sortNo": 140
+    },
+    {
+      "menuCode": "c-dicts",
+      "menuName": "字典管理",
+      "menuType": "MENU",
+      "appCode": "CONFIG",
+      "parentCode": "c-group-dict",
+      "routeName": "config-dicts",
+      "routePath": "/aurum/config/dicts",
+      "component": "modules/config-center/views/ConfigDictView.vue",
+      "permissionCode": "config:dict:view",
+      "sortNo": 141
+    }
+  ]
+}

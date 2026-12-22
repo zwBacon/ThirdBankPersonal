@@ -1,0 +1,36 @@
+
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/pdc?currentSchema=public&stringtype=unspecified
+    username: postgres
+    password: 264017
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: product-hikari-pool
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      max-lifetime: 600000
+      keepalive-time: 300000
+      connection-test-query: SELECT 1
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 0
+      password:
+
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        namespace: public
+        username: nacos
+        password: nacos
+
+logging:
+  level:
+    com.target.ufs.product: DEBUG
+    com.target.ufs.product.mapper: DEBUG

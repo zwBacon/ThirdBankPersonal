@@ -1,0 +1,94 @@
+server:
+  port: 9000
+  shutdown: graceful
+
+spring:
+  application:
+    name: bank-product-service          # ★ 对齐网关 lb://bank-product-service
+  profiles:
+    active: dev
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+  # datasource / redis / nacos 均下移至 application-{dev,prod}.yml
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: NULL
+  global-config:
+    db-config:
+      logic-delete-field: deletedFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+      id-type: auto
+
+# ============================================================
+# 产品中心业务参数
+# v2.0.0 新增：next-code-seq-prefix / next-code-reserve-ttl / idempotency-ttl
+# ============================================================
+product:
+  biz:
+    # 操作人
+    default-operator-id: "1001"
+    default-operator-name: "系统用户"
+    default-operator-role: "ADMIN"
+
+    # 分页
+    default-page-size: 10
+    max-page-size: 200
+    audit-page-size: 20
+
+    # 导出
+    export-max-rows: 50000
+
+    # 产品看板
+    dashboard-trend-months: 8
+    dashboard-expire-top-n: 4
+    dashboard-activity-top-n: 5
+    dashboard-sales-top-n: 5
+
+    # 销售 / 收益统计
+    sales-dashboard-rank-limit: 10
+    sales-default-timerange: "month"
+    profit-default-timerange: "year"
+
+    # 到期
+    expire-urgent-days: 7
+    expire-important-days: 30
+    expire-normal-days: 30
+
+    # 额度
+    quota-warn-threshold-default: 15
+
+    # 提醒
+    reminder-default-channel: "SMS"
+
+    # 通用
+    default-ip-address: "127.0.0.1"
+
+    # v2.0.0 新增：next-code（产品编码生成 / 预占）
+    next-code-seq-prefix: "PRD"
+    next-code-reserve-ttl: 30000
+
+    # v2.0.0 新增：幂等键 TTL
+    idempotency-ttl: 300
+
+    # v2.1.0 新增：额度 adjust / release / confirm 幂等 TTL（秒）
+    quota-adjust-idempotent-ttl: 300
+
+  cache:
+    caffeine-ttl-minutes: 10
+    caffeine-max-size: 1000
+    redis-ttl-hours: 2
+    # v2.0.0 新增：特性集缓存 TTL（小时）
+    feature-set-redis-ttl-hours: 2
