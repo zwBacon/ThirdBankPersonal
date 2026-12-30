@@ -1,0 +1,89 @@
+server:
+  port: 4081
+  shutdown: graceful
+
+spring:
+  application:
+    name: iam-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    # 连接信息由 Nacos 配置中心下发，禁止在代码库中固化
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ydbank_iam?currentSchema=public&stringtype=unspecified}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:264017}
+    hikari:
+      pool-name: iam-service-pool
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 30000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/iam
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+    clean-disabled: true
+    encoding: UTF-8
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+
+ydbank:
+  security:
+    jwt:
+      # 与 gateway-service 共用的令牌签名密钥，不少于 32 字节，由 Nacos 或环境变量下发
+      secret: ${JWT_SECRET:giqHGIBrNemmtRWT95zG6ATPcO//rUuZKny+XCW9u/8=}
+      # accessToken 有效期 30 分钟（《安全与认证》7.3）
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:30m}
+      # refreshToken 有效期 7 天，存 Redis
+      refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:7d}
+      # 首登受限令牌有效期，仅可访问 /iam/change-password
+      restricted-token-ttl: ${JWT_RESTRICTED_TOKEN_TTL:30m}
+  iam:
+    # 管理员重置与应急通道只能把密码重置为该初始口令（初始化内置口令）
+    initial-password: ${IAM_INITIAL_PASSWORD:Ydbank@123456}
+    captcha:
+      length: 4
+      ttl: 5m
+      width: 120
+      height: 40
+    login-lock:
+      # 连续 5 次登录失败锁定账号 15 分钟
+      max-failures: 5
+      lock-duration: 15m
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.target.ydbank.iam.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+logging:
+  level:
+    com.target.ydbank: info
+  pattern:
+    level: "%5p [%X{traceId:-}]"

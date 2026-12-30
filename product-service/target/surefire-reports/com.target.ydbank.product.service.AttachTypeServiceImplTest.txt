@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.target.ydbank.product.service.AttachTypeServiceImplTest
+-------------------------------------------------------------------------------
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.126 s -- in com.target.ydbank.product.service.AttachTypeServiceImplTest

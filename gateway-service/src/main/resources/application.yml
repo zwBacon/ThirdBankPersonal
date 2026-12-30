@@ -1,0 +1,127 @@
+server:
+  port: 4080
+  shutdown: graceful
+
+spring:
+  application:
+    name: gateway-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  main:
+    web-application-type: reactive
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    # 连接信息由 Nacos 配置中心下发，禁止在代码库中固化
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ydbank_gateway?currentSchema=public&stringtype=unspecified}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:264017}
+    hikari:
+      pool-name: gateway-service-pool
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 30000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/gateway
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+    clean-disabled: true
+    encoding: UTF-8
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+  cloud:
+    gateway:
+      # 关闭按服务名自动生成路由，路由规则显式声明，避免暴露内部接口
+      discovery:
+        locator:
+          enabled: false
+      httpclient:
+        connect-timeout: 3000
+        response-timeout: 30s
+      routes:
+        - id: iam-service
+          uri: lb://iam-service
+          predicates:
+            - Path=/iam/**
+          metadata:
+            moduleCode: IAM
+        - id: config-service
+          uri: lb://config-service
+          predicates:
+            - Path=/config/**
+          metadata:
+            moduleCode: CONFIG
+        - id: product-service
+          uri: lb://product-service
+          predicates:
+            - Path=/product/**
+          metadata:
+            moduleCode: PRODUCT
+        - id: deposit-service
+          uri: lb://deposit-service
+          predicates:
+            - Path=/deposit/**
+          metadata:
+            moduleCode: DEPOSIT
+        - id: marketing-service
+          uri: lb://marketing-service
+          predicates:
+            - Path=/marketing/**
+          metadata:
+            moduleCode: MARKETING
+        - id: report-service
+          uri: lb://report-service
+          predicates:
+            - Path=/report/**
+          metadata:
+            moduleCode: REPORT
+        - id: batch-service
+          uri: lb://batch-service
+          predicates:
+            - Path=/batch/**
+          metadata:
+            moduleCode: BATCH
+
+ydbank:
+  gateway:
+    # 免认证白名单，由 Nacos 配置中心下发并支持动态刷新
+    white-list:
+      - /iam/login
+      - /iam/captcha
+      - /iam/refresh
+  security:
+    jwt:
+      # 与 iam-service 共用的令牌签名密钥，不少于 32 字节
+      secret: ${JWT_SECRET:giqHGIBrNemmtRWT95zG6ATPcO//rUuZKny+XCW9u/8=}
+    context:
+      # 用户上下文签名密钥，下游服务用同一密钥校验网关签发的上下文
+      secret: ${CONTEXT_SECRET:+1FYJnqlfca6QNwzUlNZnx+CA244s9+oSy+DGmjLrSI=}
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.target.ydbank.gateway.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+logging:
+  level:
+    com.target.ydbank: info
+  pattern:
+    level: "%5p [%X{traceId:-}]"

@@ -1,0 +1,222 @@
+/** 基础重置与全局通用控件样式，所有组件共用同一份视觉基线。 */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--yd-bg-page);
+  color: var(--yd-text-primary);
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--yd-primary);
+  text-decoration: none;
+}
+
+/* ==================== 按钮 ==================== */
+.yd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: var(--yd-control-height);
+  padding: 0 14px;
+  border: 1px solid var(--yd-border);
+  border-radius: var(--yd-radius);
+  background: var(--yd-bg-panel);
+  color: var(--yd-text-primary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all var(--yd-transition);
+  white-space: nowrap;
+}
+
+.yd-btn:hover:not(:disabled) {
+  border-color: var(--yd-primary);
+  color: var(--yd-primary);
+}
+
+.yd-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.yd-btn--primary {
+  border-color: var(--yd-primary);
+  background: var(--yd-primary);
+  color: var(--yd-text-inverse);
+}
+
+.yd-btn--primary:hover:not(:disabled) {
+  border-color: var(--yd-primary-hover);
+  background: var(--yd-primary-hover);
+  color: var(--yd-text-inverse);
+}
+
+.yd-btn--danger {
+  border-color: var(--yd-danger);
+  color: var(--yd-danger);
+}
+
+.yd-btn--danger:hover:not(:disabled) {
+  border-color: var(--yd-danger-hover);
+  background: var(--yd-danger-hover);
+  color: var(--yd-text-inverse);
+}
+
+.yd-btn--text {
+  border-color: transparent;
+  background: transparent;
+  color: var(--yd-primary);
+  padding: 0 6px;
+}
+
+.yd-btn--sm {
+  height: var(--yd-control-height-sm);
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.yd-btn--lg {
+  height: var(--yd-control-height-lg);
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.yd-btn.is-icon-only {
+  width: var(--yd-control-height);
+  padding: 0;
+}
+
+.yd-btn.is-icon-only.yd-btn--sm {
+  width: var(--yd-control-height-sm);
+}
+
+.yd-btn.is-icon-only.yd-btn--lg {
+  width: var(--yd-control-height-lg);
+}
+
+/* ==================== 输入类控件 ==================== */
+.yd-control {
+  width: 100%;
+  height: var(--yd-control-height);
+  padding: 0 10px;
+  border: 1px solid var(--yd-border);
+  border-radius: var(--yd-radius);
+  background: var(--yd-bg-panel);
+  color: var(--yd-text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--yd-transition), box-shadow var(--yd-transition);
+}
+
+.yd-control:focus {
+  border-color: var(--yd-primary);
+  box-shadow: 0 0 0 3px var(--yd-primary-ring);
+}
+
+.yd-control:disabled {
+  background: var(--yd-bg-subtle);
+  color: var(--yd-text-tertiary);
+  cursor: not-allowed;
+}
+
+.yd-control--sm {
+  height: var(--yd-control-height-sm);
+  font-size: 12px;
+}
+
+.yd-control--lg {
+  height: var(--yd-control-height-lg);
+  font-size: 14px;
+}
+
+/* ==================== 表单栅格 ==================== */
+.yd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.yd-field__label {
+  color: var(--yd-text-secondary);
+  font-size: 12px;
+}
+
+.yd-field__required {
+  margin-left: 2px;
+  color: var(--yd-danger);
+}
+
+.yd-field__error {
+  color: var(--yd-danger);
+  font-size: 12px;
+}
+
+.yd-field__desc {
+  color: var(--yd-text-tertiary);
+  font-size: 12px;
+}
+
+.yd-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+/* ==================== 卡片 ==================== */
+.yd-card {
+  border: 1px solid var(--yd-border-light);
+  border-radius: var(--yd-radius-lg);
+  background: var(--yd-bg-panel);
+  box-shadow: var(--yd-shadow-card);
+}
+
+/* ==================== 表格 ==================== */
+.yd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.yd-table th,
+.yd-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--yd-border-light);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.yd-table th {
+  background: var(--yd-bg-subtle);
+  color: var(--yd-text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.yd-table tbody tr:hover {
+  background: rgba(31, 111, 235, 0.04);
+}

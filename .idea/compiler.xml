@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <annotationProcessing>
+      <profile name="Annotation profile for ydbank-parent" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+        <processorPath useClasspath="false">
+          <entry name="$PROJECT_DIR$/../../../Apache/Maven/personalrespository/org/projectlombok/lombok/1.18.32/lombok-1.18.32.jar" />
+          <entry name="$PROJECT_DIR$/../../../Apache/Maven/personalrespository/org/projectlombok/lombok-mapstruct-binding/0.2.0/lombok-mapstruct-binding-0.2.0.jar" />
+          <entry name="$PROJECT_DIR$/../../../Apache/Maven/personalrespository/org/mapstruct/mapstruct-processor/1.5.5.Final/mapstruct-processor-1.5.5.Final.jar" />
+        </processorPath>
+        <module name="deposit-service" />
+        <module name="e2e-tests" />
+        <module name="iam-service" />
+        <module name="marketing-service" />
+        <module name="config-service" />
+        <module name="gateway-service" />
+        <module name="batch-service" />
+        <module name="iam-core" />
+        <module name="product-service" />
+        <module name="report-service" />
+      </profile>
+    </annotationProcessing>
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="batch-service" options="-parameters" />
+      <module name="config-service" options="-parameters" />
+      <module name="deposit-service" options="-parameters" />
+      <module name="e2e-tests" options="-parameters" />
+      <module name="gateway-service" options="-parameters" />
+      <module name="iam-core" options="-parameters" />
+      <module name="iam-service" options="-parameters" />
+      <module name="marketing-service" options="-parameters" />
+      <module name="product-service" options="-parameters" />
+      <module name="report-service" options="-parameters" />
+    </option>
+  </component>
+</project>

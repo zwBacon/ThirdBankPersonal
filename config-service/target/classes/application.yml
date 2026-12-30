@@ -1,0 +1,70 @@
+server:
+  port: 4082
+  shutdown: graceful
+
+spring:
+  application:
+    name: config-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    # 连接信息由 Nacos 配置中心下发，禁止在代码库中固化
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ydbank_config?currentSchema=public&stringtype=unspecified}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:264017}
+    hikari:
+      pool-name: config-service-pool
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 30000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/config
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+    clean-disabled: true
+    encoding: UTF-8
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.target.ydbank.config.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+ydbank:
+  config:
+    # 用户初始口令：管理员仅可重置为该口令并置首登标志（R-007）
+    initial-password: ${YDBANK_INITIAL_PASSWORD:Ydbank@123456}
+  minio:
+    endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
+    # 预签名地址对外域名，未配置时使用 endpoint
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:}
+    presigned-expiry-seconds: 600
+
+logging:
+  level:
+    com.target.ydbank: info
+  pattern:
+    level: "%5p [%X{traceId:-}]"

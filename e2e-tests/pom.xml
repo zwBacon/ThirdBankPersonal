@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.target.ydbank</groupId>
+        <artifactId>ydbank-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>e2e-tests</artifactId>
+    <name>e2e-tests</name>
+    <description>端到端集成测试：按《附录 E 验收标准》逐条验证第一阶段链路</description>
+
+    <dependencies>
+        <!-- 仅测试作用域：JUnit 5 + AssertJ -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- JSON 编解码：统一响应体解析与请求体构造 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 验证码取值：非超管登录必须携带图形验证码，测试从 Redis 读取验证码原文 -->
+        <dependency>
+            <groupId>io.lettuce</groupId>
+            <artifactId>lettuce-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 跨库验证与审计留痕校验：直连各服务数据库执行只读 SQL -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- 端到端用例统一以 E2eTest 结尾，缺省纳入 mvn test；环境未就绪时按 Assumption 跳过 -->
+                    <includes>
+                        <include>**/*E2eTest.java</include>
+                    </includes>
+                    <systemPropertyVariables>
+                        <e2e.gatewayUrl>${e2e.gatewayUrl}</e2e.gatewayUrl>
+                        <e2e.iamUrl>${e2e.iamUrl}</e2e.iamUrl>
+                        <e2e.configUrl>${e2e.configUrl}</e2e.configUrl>
+                        <e2e.productUrl>${e2e.productUrl}</e2e.productUrl>
+                        <e2e.mode>${e2e.mode}</e2e.mode>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <properties>
+        <!-- 端到端环境地址，可用 -D 覆盖或由 CI 注入 -->
+        <e2e.gatewayUrl>http://127.0.0.1:4080</e2e.gatewayUrl>
+        <e2e.iamUrl>http://127.0.0.1:4081</e2e.iamUrl>
+        <e2e.configUrl>http://127.0.0.1:4082</e2e.configUrl>
+        <e2e.productUrl>http://127.0.0.1:4083</e2e.productUrl>
+        <!-- gateway：业务调用经网关（默认，最贴近真实链路）；direct：直连服务端口 -->
+        <e2e.mode>gateway</e2e.mode>
+    </properties>
+</project>
