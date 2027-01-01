@@ -1,15 +1,22 @@
 package com.target.ydbank.config.support;
 
+import java.util.Collection;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 /**
  * 当前登录用户上下文（线程内），由 {@code RequestContextFilter} 写入，供审计字段填充与授权判定读取。
  * <p>
- * 身份只认网关签发的 {@code X-User-Id} 与 {@code X-Super-Admin}，禁止信任前端传入。
+ * 身份只认网关签发的 {@code X-User-Id}、{@code X-Super-Admin} 与 {@code X-Module-Scopes}，禁止信任前端传入。
  */
 public final class UserContextHolder {
 
     private static final ThreadLocal<Long> CURRENT_USER_ID = new ThreadLocal<>();
 
     private static final ThreadLocal<Boolean> SUPER_ADMIN = new ThreadLocal<>();
+
+    private static final ThreadLocal<Set<String>> MODULE_SCOPES = new ThreadLocal<>();
 
     private UserContextHolder() {
     }
@@ -41,8 +48,34 @@ public final class UserContextHolder {
         return Boolean.TRUE.equals(SUPER_ADMIN.get());
     }
 
+    /**
+     * 写入网关签发的可管理模块范围。
+     */
+    public static void setModuleScopes(Collection<String> moduleScopes) {
+        if (moduleScopes == null || moduleScopes.isEmpty()) {
+            MODULE_SCOPES.remove();
+            return;
+        }
+        MODULE_SCOPES.set(moduleScopes.stream()
+                .filter(scope -> scope != null && !scope.isBlank())
+                .map(scope -> scope.trim().toUpperCase(Locale.ROOT))
+                .collect(Collectors.toUnmodifiableSet()));
+    }
+
+    /**
+     * 当前用户模块范围是否覆盖目标模块。
+     */
+    public static boolean hasModuleScope(String moduleCode) {
+        if (moduleCode == null || moduleCode.isBlank()) {
+            return false;
+        }
+        Set<String> scopes = MODULE_SCOPES.get();
+        return scopes != null && scopes.contains(moduleCode.trim().toUpperCase(Locale.ROOT));
+    }
+
     public static void clear() {
         CURRENT_USER_ID.remove();
         SUPER_ADMIN.remove();
+        MODULE_SCOPES.remove();
     }
 }

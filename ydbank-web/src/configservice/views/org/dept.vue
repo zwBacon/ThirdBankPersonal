@@ -9,6 +9,7 @@ import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdNumberInput,
   YdSelect,
   YdTag,
@@ -29,7 +30,7 @@ const STATUS_OPTIONS: SelectOption[] = [
 ]
 
 const query = reactive({
-  orgId: null as SelectValue | null,
+  orgId: null as string | null,
   deptCode: '',
   deptName: '',
   status: null as SelectValue | null,
@@ -39,7 +40,8 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<SysDeptVO[]>([])
-const total = ref(0)
+/** 总条数：后端 long 字符串化 */
+const total = ref<string>('0')
 
 /** 内部机构下拉：部门只能挂在内部机构下 */
 const orgs = ref<SysOrgVO[]>([])
@@ -63,7 +65,7 @@ async function load() {
   loading.value = true
   try {
     const page = await deptApi.page({
-      orgId: query.orgId === null ? undefined : Number(query.orgId),
+      orgId: query.orgId === null ? undefined : query.orgId,
       deptCode: query.deptCode || undefined,
       deptName: query.deptName || undefined,
       status: query.status === null ? undefined : String(query.status),
@@ -99,14 +101,14 @@ function handlePageChange(pageNum: number, pageSize: number) {
 
 /* ==================== 新增 / 修改 ==================== */
 const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const submitting = ref(false)
 const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
 const form = reactive({
   deptCode: '',
   deptName: '',
-  orgId: null as SelectValue | null,
+  orgId: null as string | null,
   sortNo: null as number | null,
   remark: '',
   version: undefined as number | undefined,
@@ -155,7 +157,7 @@ async function handleSubmit() {
     const payload = {
       deptCode: form.deptCode,
       deptName: form.deptName,
-      orgId: form.orgId === null ? null : Number(form.orgId),
+      orgId: form.orgId,
       sortNo: form.sortNo,
       remark: form.remark || undefined,
       version: form.version,
@@ -288,30 +290,25 @@ onMounted(async () => {
             </td>
             <td>{{ formatDateTime(row.updateTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_ORG_DEPT_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改部门"
                 @click="openEdit(row)"
-              >
-                修改
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="['CONFIG_ORG_DEPT_ENABLE', 'CONFIG_ORG_DEPT_DISABLE']"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="isEnabled(row.status) ? '停用部门' : '启用部门'"
                 @click="toggleStatus(row)"
-              >
-                {{ isEnabled(row.status) ? '停用' : '启用' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_ORG_DEPT_DELETE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="delete"
+                type="danger"
+                text="删除部门"
                 @click="removeDept(row)"
-              >
-                删除
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

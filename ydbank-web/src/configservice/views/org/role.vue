@@ -9,6 +9,7 @@ import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTextarea,
@@ -37,7 +38,8 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<SysRoleVO[]>([])
-const total = ref(0)
+/** 总条数：后端 long 字符串化 */
+const total = ref<string>('0')
 
 async function load() {
   loading.value = true
@@ -77,7 +79,7 @@ function handlePageChange(pageNum: number, pageSize: number) {
 
 /* ==================== 新增 / 修改 ==================== */
 const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const submitting = ref(false)
 const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
@@ -141,7 +143,7 @@ async function handleSubmit() {
 
 /* ==================== 授权 ==================== */
 const grantVisible = ref(false)
-const grantRoleId = ref<number | null>(null)
+const grantRoleId = ref<string | null>(null)
 const grantRoleName = ref('')
 
 function openGrant(row: SysRoleVO) {
@@ -258,42 +260,35 @@ onMounted(load)
             </td>
             <td>{{ formatDateTime(row.updateTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_ORG_ROLE_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改角色"
                 :disabled="row.superAdminFlag === 1"
                 @click="openEdit(row)"
-              >
-                修改
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_ORG_ROLE_GRANT'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="grant"
+                text="授权"
                 :disabled="row.superAdminFlag === 1"
                 @click="openGrant(row)"
-              >
-                授权
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="['CONFIG_ORG_ROLE_ENABLE', 'CONFIG_ORG_ROLE_DISABLE']"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="isEnabled(row.status) ? '停用角色' : '启用角色'"
                 :disabled="row.superAdminFlag === 1"
                 @click="toggleStatus(row)"
-              >
-                {{ isEnabled(row.status) ? '停用' : '启用' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_ORG_ROLE_DELETE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="delete"
+                type="danger"
+                text="删除角色"
                 :disabled="row.superAdminFlag === 1"
                 @click="removeRole(row)"
-              >
-                删除
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

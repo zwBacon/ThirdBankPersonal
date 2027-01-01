@@ -1,5 +1,6 @@
 package com.target.ydbank.iam.core;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Duration;
@@ -9,6 +10,7 @@ import java.time.Duration;
  * <p>
  * 写操作必须携带幂等键，服务端先经 Redis 抢占键位，最终以业务表唯一索引兜底。
  */
+@Slf4j
 public final class IdempotentUtil {
 
     private static final String KEY_PREFIX = "ydbank:idempotent:";
@@ -43,9 +45,11 @@ public final class IdempotentUtil {
             throw new BizException(ErrorCode.SYSTEM_ERROR, "幂等组件未就绪");
         }
         if (bizType == null || bizType.isBlank()) {
+            log.info("bizType is empty:{}", bizType);
             throw new BizException(ErrorCode.PARAM_MISSING, "bizType 不能为空");
         }
         if (idempotentKey == null || idempotentKey.isBlank()) {
+            log.info("idempotentKey is empty:{}", idempotentKey);
             throw new BizException(ErrorCode.PARAM_MISSING, "幂等键不能为空");
         }
         Duration expire = (ttl == null || ttl.isZero() || ttl.isNegative()) ? DEFAULT_TTL : ttl;

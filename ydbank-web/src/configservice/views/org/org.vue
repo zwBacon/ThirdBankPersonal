@@ -8,6 +8,7 @@ import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdNumberInput,
   YdRadioGroup,
   YdSelect,
@@ -51,7 +52,8 @@ const query = reactive({
 const loading = ref(false)
 const tree = ref<SysOrgVO[]>([])
 const externalRows = ref<SysOrgVO[]>([])
-const total = ref(0)
+/** 总条数：外部机构取后端 long 字符串，内部机构树取本地行数 */
+const total = ref<number | string>(0)
 
 /** 内部机构树扁平化，depth 用于表格缩进 */
 const rows = computed<OrgRow[]>(() => {
@@ -118,7 +120,7 @@ function handlePageChange(pageNum: number, pageSize: number) {
 
 /* ==================== 新增 / 修改 ==================== */
 const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const submitting = ref(false)
 const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
@@ -126,7 +128,7 @@ const form = reactive({
   orgCode: '',
   orgName: '',
   orgType: 'INTERNAL' as SelectValue,
-  parentId: null as SelectValue | null,
+  parentId: null as string | null,
   sortNo: null as number | null,
   contactName: '',
   contactPhone: '',
@@ -142,7 +144,7 @@ const formRules: FormRules = {
   orgType: [{ required: true, message: '请选择机构类型' }],
 }
 
-function toTreeNodes(nodes: SysOrgVO[], excludeId: number | null): TreeNode[] {
+function toTreeNodes(nodes: SysOrgVO[], excludeId: string | null): TreeNode[] {
   return nodes
     .filter((node) => node.id !== excludeId)
     .map((node) => ({
@@ -200,7 +202,7 @@ async function handleSubmit() {
       orgCode: form.orgCode,
       orgName: form.orgName,
       orgType: String(form.orgType),
-      parentId: form.parentId === null ? null : Number(form.parentId),
+      parentId: form.parentId,
       sortNo: form.sortNo,
       contactName: form.contactName || undefined,
       contactPhone: form.contactPhone || undefined,
@@ -357,38 +359,31 @@ onMounted(load)
             </td>
             <td>{{ formatDateTime(row.updateTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_ORG_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改机构"
                 @click="openEdit(row)"
-              >
-                修改
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="['CONFIG_ORG_ENABLE', 'CONFIG_ORG_DISABLE']"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="isEnabled(row.status) ? '停用机构' : '启用机构'"
                 @click="toggleStatus(row)"
-              >
-                {{ isEnabled(row.status) ? '停用' : '启用' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_ORG_DELETE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="delete"
+                type="danger"
+                text="删除机构"
                 @click="removeOrg(row)"
-              >
-                删除
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_ORG_REFERENCE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="link"
+                text="引用关系"
                 @click="openReferences(row)"
-              >
-                引用关系
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

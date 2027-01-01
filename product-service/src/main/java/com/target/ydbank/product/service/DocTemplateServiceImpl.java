@@ -10,6 +10,9 @@ import com.target.ydbank.product.dto.DocPlaceholderMapDTO;
 import com.target.ydbank.product.dto.DocPlaceholderVO;
 import com.target.ydbank.product.dto.DocScriptVO;
 import com.target.ydbank.product.dto.DocTemplateContentVO;
+import com.target.ydbank.product.dto.DocTemplateLogicDTO;
+import com.target.ydbank.product.dto.DocTemplateParamDTO;
+import com.target.ydbank.product.dto.DocTemplateParamVO;
 import com.target.ydbank.product.dto.DocTemplateQueryDTO;
 import com.target.ydbank.product.dto.DocTemplateUpdateDTO;
 import com.target.ydbank.product.dto.DocTemplateUploadDTO;
@@ -17,21 +20,26 @@ import com.target.ydbank.product.dto.DocTemplateVO;
 import com.target.ydbank.product.entity.PrdAttachType;
 import com.target.ydbank.product.entity.PrdDocPlaceholder;
 import com.target.ydbank.product.entity.PrdDocTemplate;
+import com.target.ydbank.product.entity.PrdDocTemplateParam;
 import com.target.ydbank.product.entity.PrdProduct;
 import com.target.ydbank.product.entity.PrdProductExt;
 import com.target.ydbank.product.entity.PrdType;
+import com.target.ydbank.product.enums.DocParamSource;
 import com.target.ydbank.product.enums.DocTemplateType;
 import com.target.ydbank.product.enums.EnableStatus;
-import com.target.ydbank.product.enums.PlaceholderSourceType;
 import com.target.ydbank.product.mapper.PrdAttachTypeMapper;
 import com.target.ydbank.product.mapper.PrdDocPlaceholderMapper;
 import com.target.ydbank.product.mapper.PrdDocTemplateMapper;
+import com.target.ydbank.product.mapper.PrdDocTemplateParamMapper;
 import com.target.ydbank.product.mapper.PrdProductExtMapper;
 import com.target.ydbank.product.mapper.PrdProductMapper;
 import com.target.ydbank.product.mapper.PrdTypeMapper;
 import com.target.ydbank.product.support.DocDataScript;
+import com.target.ydbank.product.support.DocParamBinding;
 import com.target.ydbank.product.support.DocPlaceholderScanner;
 import com.target.ydbank.product.support.DocScriptRegistry;
+import com.target.ydbank.product.support.DocTemplateLogic;
+import com.target.ydbank.product.support.DocTemplateLogicResolver;
 import com.target.ydbank.product.support.DocTemplateRenderer;
 import com.target.ydbank.product.support.ProductFieldSupport;
 import com.target.ydbank.product.support.ProductFileGateway;
@@ -50,8 +58,9 @@ import java.util.function.Supplier;
 /**
  * 文档模板管理实现。
  * <p>
- * 关键约束：上传后自动扫描 ${} 占位符生成清单并映射取数脚本输出字段；
- * 占位符未完成映射的模板不可启用；可生成模板必须绑定已注册脚本（R-029、R-030）；
+ * 关键约束：上传后自动识别 ${} 占位符；取数逻辑只能选已注册脚本并须配置全部必需入参；
+ * 占位符全部完成映射且结果字段有效才可启用，生成文件时缺参或映射不完整直接失败；
+ * 页面配置的取数逻辑只是默认取值逻辑，可被开发人员以代码覆盖（{@link DocTemplateLogicResolver}）；
  * 模板变更只影响后续生成，不影响已生成文件；写操作携带幂等键（R-035），状态流转条件更新（R-034）。
  */
 @Service
@@ -63,6 +72,9 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     /** 修改模板幂等业务类型 */
     private static final String BIZ_TYPE_UPDATE = "PRODUCT_DOC_TEMPLATE_UPDATE";
 
+    /** 取数逻辑配置幂等业务类型 */
+    private static final String BIZ_TYPE_LOGIC = "PRODUCT_DOC_TEMPLATE_LOGIC";
+
     /** 占位符映射幂等业务类型 */
     private static final String BIZ_TYPE_MAPPING = "PRODUCT_DOC_TEMPLATE_MAPPING";
 
@@ -72,7 +84,7 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     /** 删除模板幂等业务类型 */
     private static final String BIZ_TYPE_DELETE = "PRODUCT_DOC_TEMPLATE_DELETE";
 
-    /** 占位符未完成映射标志 */
+    /** 占位符已完成映射标志 */
     private static final int MAPPED = 1;
 
     /** 占位符未映射标志 */
@@ -84,6 +96,8 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     private final PrdDocTemplateMapper prdDocTemplateMapper;
 
     private final PrdDocPlaceholderMapper prdDocPlaceholderMapper;
+
+    private final PrdDocTemplateParamMapper prdDocTemplateParamMapper;
 
     private final PrdTypeMapper prdTypeMapper;
 
@@ -97,6 +111,8 @@ public class DocTemplateServiceImpl implements DocTemplateService {
 
     private final DocScriptRegistry docScriptRegistry;
 
+    private final DocTemplateLogicResolver docTemplateLogicResolver;
+
     private final DocTemplateRenderer docTemplateRenderer;
 
     private final DocPlaceholderScanner docPlaceholderScanner;
@@ -105,23 +121,27 @@ public class DocTemplateServiceImpl implements DocTemplateService {
 
     public DocTemplateServiceImpl(PrdDocTemplateMapper prdDocTemplateMapper,
                                   PrdDocPlaceholderMapper prdDocPlaceholderMapper,
+                                  PrdDocTemplateParamMapper prdDocTemplateParamMapper,
                                   PrdTypeMapper prdTypeMapper,
                                   PrdAttachTypeMapper prdAttachTypeMapper,
                                   PrdProductMapper prdProductMapper,
                                   PrdProductExtMapper prdProductExtMapper,
                                   ProductFileGateway productFileGateway,
                                   DocScriptRegistry docScriptRegistry,
+                                  DocTemplateLogicResolver docTemplateLogicResolver,
                                   DocTemplateRenderer docTemplateRenderer,
                                   DocPlaceholderScanner docPlaceholderScanner,
                                   StringRedisTemplate redisTemplate) {
         this.prdDocTemplateMapper = prdDocTemplateMapper;
         this.prdDocPlaceholderMapper = prdDocPlaceholderMapper;
+        this.prdDocTemplateParamMapper = prdDocTemplateParamMapper;
         this.prdTypeMapper = prdTypeMapper;
         this.prdAttachTypeMapper = prdAttachTypeMapper;
         this.prdProductMapper = prdProductMapper;
         this.prdProductExtMapper = prdProductExtMapper;
         this.productFileGateway = productFileGateway;
         this.docScriptRegistry = docScriptRegistry;
+        this.docTemplateLogicResolver = docTemplateLogicResolver;
         this.docTemplateRenderer = docTemplateRenderer;
         this.docPlaceholderScanner = docPlaceholderScanner;
         this.redisTemplate = redisTemplate;
@@ -138,6 +158,15 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     public void update(Long templateId, DocTemplateUpdateDTO dto, String idempotentKey) {
         withIdempotent(BIZ_TYPE_UPDATE, idempotentKey, () -> {
             doUpdate(templateId, dto);
+            return null;
+        });
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void saveLogic(Long templateId, DocTemplateLogicDTO dto, String idempotentKey) {
+        withIdempotent(BIZ_TYPE_LOGIC, idempotentKey, () -> {
+            doSaveLogic(templateId, dto);
             return null;
         });
     }
@@ -204,7 +233,7 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     }
 
     @Override
-    public List<DocScriptVO> listScripts() {
+    public List<DocScriptVO> listScripts(Long prodTypeId) {
         List<DocScriptVO> scripts = new ArrayList<>();
         for (DocDataScript script : docScriptRegistry.list()) {
             DocScriptVO vo = new DocScriptVO();
@@ -212,7 +241,7 @@ public class DocTemplateServiceImpl implements DocTemplateService {
             vo.setScriptName(script.getName());
             vo.setDescription(script.getDescription());
             vo.setParamCodes(script.getParamCodes());
-            vo.setOutputFields(script.getOutputFields());
+            vo.setOutputFields(script.resolveOutputFields(prodTypeId));
             scripts.add(vo);
         }
         return scripts;
@@ -222,16 +251,16 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     public DocTemplateContentVO preview(Long templateId, Long productId) {
         PrdDocTemplate template = requireTemplate(templateId);
         List<PrdDocPlaceholder> placeholders = prdDocPlaceholderMapper.selectByTemplate(templateId);
-        Map<String, String> fieldValues = loadFieldValues(productId);
-        String content;
-        if (productId == null) {
-            // 未指定产品时只按常量替换，脚本取数因缺少产品入参不执行
-            content = renderWithConstants(template, placeholders);
-        } else {
-            content = docTemplateRenderer.render(template, placeholders, fieldValues, productId);
+        DocTemplateContentVO vo;
+        if (productId == null || !DocTemplateType.GENERATABLE.name().equals(template.getTemplateType())) {
+            // 未指定产品或固定文件模板不做取数，返回原始正文并列出全部占位符
+            vo = buildContentVO(template, template.getContent() == null ? "" : template.getContent());
+            vo.setUnresolvedPlaceholders(docPlaceholderScanner.scan(template.getContent()));
+            return vo;
         }
-        DocTemplateContentVO vo = buildContentVO(template, content);
-        vo.setUnmappedPlaceholders(unmappedCodes(placeholders));
+        String content = docTemplateRenderer.render(template, placeholders, loadFieldValues(productId), productId);
+        vo = buildContentVO(template, content);
+        vo.setUnresolvedPlaceholders(List.of());
         return vo;
     }
 
@@ -240,12 +269,13 @@ public class DocTemplateServiceImpl implements DocTemplateService {
         PrdDocTemplate template = requireTemplate(templateId);
         DocTemplateContentVO vo = buildContentVO(template,
                 template.getContent() == null ? "" : template.getContent());
-        vo.setUnmappedPlaceholders(unmappedCodes(prdDocPlaceholderMapper.selectByTemplate(templateId)));
+        vo.setUnresolvedPlaceholders(docTemplateRenderer.unmappedCodes(template,
+                prdDocPlaceholderMapper.selectByTemplate(templateId)));
         return vo;
     }
 
     /**
-     * 上传模板：编码唯一、脚本须已注册、产品类型须存在；文件登记后扫描占位符。
+     * 上传模板：编码唯一、产品类型须存在；文件登记后自动识别占位符。
      */
     private Long doUpload(DocTemplateUploadDTO dto) {
         requireUser();
@@ -253,17 +283,12 @@ public class DocTemplateServiceImpl implements DocTemplateService {
             throw new BizException(ErrorCode.DOC_TEMPLATE_CODE_DUPLICATED);
         }
         requireType(dto.getProdTypeId());
-        if (StringUtils.hasText(dto.getScriptCode())) {
-            docScriptRegistry.require(dto.getScriptCode());
-        }
         PrdDocTemplate template = new PrdDocTemplate();
         template.setId(IdWorker.getId());
         template.setTemplateCode(dto.getTemplateCode());
         template.setTemplateName(dto.getTemplateName());
         template.setTemplateType(dto.getTemplateType());
         template.setProdTypeId(dto.getProdTypeId());
-        template.setScriptCode(dto.getScriptCode());
-        template.setScriptParams(dto.getScriptParams());
         template.setContent(dto.getContent());
         template.setStatus(EnableStatus.DISABLED.name());
         template.setRemark(dto.getRemark());
@@ -276,41 +301,97 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     }
 
     /**
-     * 修改模板：编码与类型不可改；传入正文即重新扫描占位符并重置映射。
+     * 修改模板：编码与类型不可改；替换模板文件时重新识别占位符并重置映射。
      */
     private void doUpdate(Long templateId, DocTemplateUpdateDTO dto) {
         requireUser();
         PrdDocTemplate template = requireTemplate(templateId);
         requireType(dto.getProdTypeId());
-        if (StringUtils.hasText(dto.getScriptCode())) {
-            docScriptRegistry.require(dto.getScriptCode());
-        }
         template.setTemplateName(dto.getTemplateName());
         template.setProdTypeId(dto.getProdTypeId());
-        template.setScriptCode(dto.getScriptCode());
-        template.setScriptParams(dto.getScriptParams());
         template.setRemark(dto.getRemark());
-        boolean rescan = dto.getContent() != null;
-        if (rescan) {
+        boolean replaced = StringUtils.hasText(dto.getStoragePath());
+        if (replaced) {
             template.setContent(dto.getContent());
         }
         if (prdDocTemplateMapper.updateById(template) == 0) {
             throw new BizException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT);
         }
-        if (rescan) {
+        if (replaced) {
+            Long fileId = productFileGateway.registerDocTemplateFile(toUploadDTO(template, dto), templateId);
+            template.setFileId(fileId);
+            prdDocTemplateMapper.updateById(template);
             prdDocPlaceholderMapper.logicDeleteByTemplate(templateId, UserContextHolder.get());
             scanPlaceholders(template);
         }
     }
 
     /**
-     * 占位符映射：来源为脚本或产品字段时必须给出映射字段。
+     * 配置取数逻辑：脚本须已注册，入参须覆盖脚本声明的全部必需入参；脚本变更即重置映射。
+     */
+    private void doSaveLogic(Long templateId, DocTemplateLogicDTO dto) {
+        requireUser();
+        PrdDocTemplate template = requireTemplate(templateId);
+        requireGeneratable(template);
+        DocDataScript script = docScriptRegistry.require(dto.getScriptCode());
+        List<String> declared = script.getParamCodes() == null ? List.of() : script.getParamCodes();
+        Map<String, DocTemplateParamDTO> provided = new LinkedHashMap<>();
+        if (dto.getParams() != null) {
+            for (DocTemplateParamDTO param : dto.getParams()) {
+                assertParamBinding(declared, param);
+                provided.put(param.getParamCode(), param);
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (String paramCode : declared) {
+            if (!provided.containsKey(paramCode)) {
+                missing.add(paramCode);
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new BizException(ErrorCode.DOC_TEMPLATE_PARAM_REQUIRED, String.join("、", missing));
+        }
+        boolean scriptChanged = !script.getCode().equals(template.getScriptCode());
+        template.setScriptCode(script.getCode());
+        if (prdDocTemplateMapper.updateById(template) == 0) {
+            throw new BizException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT);
+        }
+        Long operatorId = UserContextHolder.get();
+        prdDocTemplateParamMapper.logicDeleteByTemplate(templateId, operatorId);
+        int sortNo = 0;
+        for (String paramCode : declared) {
+            DocTemplateParamDTO param = provided.get(paramCode);
+            PrdDocTemplateParam entity = new PrdDocTemplateParam();
+            entity.setId(IdWorker.getId());
+            entity.setTemplateId(templateId);
+            entity.setParamCode(paramCode);
+            entity.setValueSource(param.getValueSource());
+            entity.setFieldCode(trimToNull(param.getFieldCode()));
+            entity.setConstValue(trimToNull(param.getConstValue()));
+            entity.setSortNo(sortNo++);
+            prdDocTemplateParamMapper.insert(entity);
+        }
+        if (scriptChanged) {
+            prdDocPlaceholderMapper.resetMappingByTemplate(templateId, operatorId);
+        }
+    }
+
+    /**
+     * 占位符映射：结果字段须属于取数逻辑解析出的结果字段清单。
      */
     private void doMapPlaceholders(Long templateId, List<DocPlaceholderMapDTO> mappings) {
         requireUser();
-        requireTemplate(templateId);
+        PrdDocTemplate template = requireTemplate(templateId);
+        requireGeneratable(template);
         if (mappings == null || mappings.isEmpty()) {
             throw new BizException(ErrorCode.PARAM_INVALID, "占位符映射清单不能为空");
+        }
+        DocTemplateLogic logic = docTemplateLogicResolver.resolve(template);
+        docTemplateLogicResolver.requireScript(logic);
+        List<String> resultFields = docTemplateLogicResolver.resultFields(logic, template.getProdTypeId());
+        if (resultFields.isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_INVALID,
+                    "取数逻辑未解析出结果字段，请先配置所属产品类型与取数逻辑");
         }
         Map<String, PrdDocPlaceholder> index = new LinkedHashMap<>();
         for (PrdDocPlaceholder placeholder : prdDocPlaceholderMapper.selectByTemplate(templateId)) {
@@ -321,14 +402,12 @@ public class DocTemplateServiceImpl implements DocTemplateService {
             if (placeholder == null) {
                 throw new BizException(ErrorCode.PARAM_INVALID, "占位符不存在：" + mapping.getPlaceholderCode());
             }
-            if (!PlaceholderSourceType.CONSTANT.name().equals(mapping.getSourceType())
-                    && !StringUtils.hasText(mapping.getFieldCode())) {
-                throw new BizException(ErrorCode.PARAM_INVALID,
-                        "占位符映射字段不能为空：" + mapping.getPlaceholderCode());
+            String fieldCode = mapping.getFieldCode().trim();
+            if (!resultFields.contains(fieldCode)) {
+                throw new BizException(ErrorCode.DOC_TEMPLATE_RESULT_FIELD_INVALID,
+                        fieldCode + "（占位符 " + mapping.getPlaceholderCode() + "）");
             }
-            placeholder.setSourceType(mapping.getSourceType());
-            placeholder.setFieldCode(mapping.getFieldCode());
-            placeholder.setDefaultValue(mapping.getDefaultValue());
+            placeholder.setFieldCode(fieldCode);
             placeholder.setMappedFlag(MAPPED);
             if (prdDocPlaceholderMapper.updateById(placeholder) == 0) {
                 throw new BizException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT);
@@ -337,7 +416,7 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     }
 
     /**
-     * 状态流转：启用前校验占位符映射与脚本绑定（《产品中心》11.6）。
+     * 状态流转：启用前校验取数逻辑、必需入参与占位符覆盖（《产品中心》11.6）。
      */
     private void changeStatus(Long templateId, EnableStatus expected, EnableStatus target) {
         requireUser();
@@ -355,7 +434,7 @@ public class DocTemplateServiceImpl implements DocTemplateService {
     }
 
     /**
-     * 删除模板：已被附件类型引用时拒绝，逻辑删除并同步失效占位符清单。
+     * 删除模板：已被附件类型引用时拒绝，逻辑删除并同步失效占位符与入参绑定。
      */
     private void doDelete(Long templateId) {
         requireUser();
@@ -365,21 +444,67 @@ public class DocTemplateServiceImpl implements DocTemplateService {
         if (referenced != null && referenced > 0) {
             throw new BizException(ErrorCode.PARAM_INVALID, "模板已被附件类型引用，不可删除");
         }
-        prdDocPlaceholderMapper.logicDeleteByTemplate(templateId, UserContextHolder.get());
+        Long operatorId = UserContextHolder.get();
+        prdDocPlaceholderMapper.logicDeleteByTemplate(templateId, operatorId);
+        prdDocTemplateParamMapper.logicDeleteByTemplate(templateId, operatorId);
         prdDocTemplateMapper.deleteById(template.getId());
     }
 
+    /**
+     * 启用前校验：取数逻辑已绑定、必需入参已配置、占位符全部完成映射且结果字段有效。
+     */
     private void assertEnableable(PrdDocTemplate template) {
-        if (DocTemplateType.GENERATABLE.name().equals(template.getTemplateType())) {
-            if (!StringUtils.hasText(template.getScriptCode())
-                    || !docScriptRegistry.exists(template.getScriptCode())) {
-                throw new BizException(ErrorCode.DOC_TEMPLATE_SCRIPT_REQUIRED);
+        if (!DocTemplateType.GENERATABLE.name().equals(template.getTemplateType())) {
+            return;
+        }
+        DocTemplateLogic logic = docTemplateLogicResolver.resolve(template);
+        DocDataScript script = docTemplateLogicResolver.requireScript(logic);
+        assertParamsBound(logic, script);
+        List<String> incomplete = incompletePlaceholders(template, logic);
+        if (!incomplete.isEmpty()) {
+            throw new BizException(ErrorCode.DOC_TEMPLATE_PLACEHOLDER_UNMAPPED, String.join("、", incomplete));
+        }
+    }
+
+    /**
+     * 必需入参完整性：脚本声明的每个入参都必须有绑定且取值方式完整。
+     */
+    private void assertParamsBound(DocTemplateLogic logic, DocDataScript script) {
+        List<String> missing = new ArrayList<>();
+        List<String> declared = script.getParamCodes() == null ? List.of() : script.getParamCodes();
+        for (String paramCode : declared) {
+            DocParamBinding binding = logic.paramBindings().stream()
+                    .filter(item -> paramCode.equals(item.paramCode()))
+                    .findFirst().orElse(null);
+            if (binding == null || !bindingComplete(binding)) {
+                missing.add(paramCode);
             }
         }
-        List<String> unmapped = unmappedCodes(prdDocPlaceholderMapper.selectByTemplate(template.getId()));
-        if (!unmapped.isEmpty()) {
-            throw new BizException(ErrorCode.DOC_TEMPLATE_PLACEHOLDER_UNMAPPED, String.join("、", unmapped));
+        if (!missing.isEmpty()) {
+            throw new BizException(ErrorCode.DOC_TEMPLATE_PARAM_REQUIRED, String.join("、", missing));
         }
+    }
+
+    /**
+     * 占位符覆盖校验：正文中的占位符须全部映射到取数逻辑结果字段。
+     */
+    private List<String> incompletePlaceholders(PrdDocTemplate template, DocTemplateLogic logic) {
+        List<String> resultFields = docTemplateLogicResolver.resultFields(logic, template.getProdTypeId());
+        Map<String, PrdDocPlaceholder> index = new LinkedHashMap<>();
+        for (PrdDocPlaceholder placeholder : prdDocPlaceholderMapper.selectByTemplate(template.getId())) {
+            index.put(placeholder.getPlaceholderCode(), placeholder);
+        }
+        List<String> incomplete = new ArrayList<>();
+        for (String code : docPlaceholderScanner.scan(template.getContent())) {
+            PrdDocPlaceholder placeholder = index.get(code);
+            if (placeholder == null
+                    || !Integer.valueOf(MAPPED).equals(placeholder.getMappedFlag())
+                    || !StringUtils.hasText(placeholder.getFieldCode())
+                    || !resultFields.contains(placeholder.getFieldCode())) {
+                incomplete.add(code);
+            }
+        }
+        return incomplete;
     }
 
     /**
@@ -397,33 +522,13 @@ public class DocTemplateServiceImpl implements DocTemplateService {
             placeholder.setTemplateId(template.getId());
             placeholder.setPlaceholderCode(code);
             placeholder.setPlaceholderName(code);
-            placeholder.setSourceType(PlaceholderSourceType.SCRIPT.name());
             placeholder.setMappedFlag(UNMAPPED);
             placeholder.setSortNo(sortNo++);
             prdDocPlaceholderMapper.insert(placeholder);
         }
     }
 
-    /**
-     * 预览渲染兜底：只替换常量占位符，其余保留空值。
-     */
-    private String renderWithConstants(PrdDocTemplate template, List<PrdDocPlaceholder> placeholders) {
-        String content = template.getContent() == null ? "" : template.getContent();
-        for (PrdDocPlaceholder placeholder : placeholders) {
-            if (!PlaceholderSourceType.CONSTANT.name().equals(placeholder.getSourceType())) {
-                content = content.replace("${" + placeholder.getPlaceholderCode() + "}", "");
-                continue;
-            }
-            String value = placeholder.getDefaultValue() == null ? "" : placeholder.getDefaultValue();
-            content = content.replace("${" + placeholder.getPlaceholderCode() + "}", value);
-        }
-        return content;
-    }
-
     private Map<String, String> loadFieldValues(Long productId) {
-        if (productId == null) {
-            return Map.of();
-        }
         PrdProduct product = prdProductMapper.selectById(productId);
         if (product == null) {
             throw new BizException(ErrorCode.PRODUCT_NOT_FOUND);
@@ -446,17 +551,10 @@ public class DocTemplateServiceImpl implements DocTemplateService {
         return vo;
     }
 
-    private List<String> unmappedCodes(List<PrdDocPlaceholder> placeholders) {
-        List<String> codes = new ArrayList<>();
-        for (PrdDocPlaceholder placeholder : placeholders) {
-            if (!Integer.valueOf(MAPPED).equals(placeholder.getMappedFlag())) {
-                codes.add(placeholder.getPlaceholderCode());
-            }
-        }
-        return codes;
-    }
-
-    private DocTemplateVO toVO(PrdDocTemplate template, boolean withPlaceholders) {
+    /**
+     * 视图组装：详情返回取数逻辑、必需入参、结果字段与占位符映射，列表只返回判定可启用所需信息。
+     */
+    private DocTemplateVO toVO(PrdDocTemplate template, boolean withDetail) {
         DocTemplateVO vo = new DocTemplateVO();
         vo.setId(template.getId());
         vo.setTemplateCode(template.getTemplateCode());
@@ -465,33 +563,64 @@ public class DocTemplateServiceImpl implements DocTemplateService {
         vo.setProdTypeId(template.getProdTypeId());
         vo.setFileId(template.getFileId());
         vo.setScriptCode(template.getScriptCode());
-        vo.setScriptName(scriptName(template.getScriptCode()));
-        vo.setScriptParams(template.getScriptParams());
         vo.setStatus(template.getStatus());
         vo.setRemark(template.getRemark());
         vo.setCreateTime(template.getCreateTime());
         vo.setUpdateTime(template.getUpdateTime());
-        if (withPlaceholders) {
-            List<PrdDocPlaceholder> placeholders = prdDocPlaceholderMapper.selectByTemplate(template.getId());
-            List<DocPlaceholderVO> vos = new ArrayList<>();
-            for (PrdDocPlaceholder placeholder : placeholders) {
-                DocPlaceholderVO placeholderVO = new DocPlaceholderVO();
-                placeholderVO.setId(placeholder.getId());
-                placeholderVO.setPlaceholderCode(placeholder.getPlaceholderCode());
-                placeholderVO.setPlaceholderName(placeholder.getPlaceholderName());
-                placeholderVO.setSourceType(placeholder.getSourceType());
-                placeholderVO.setFieldCode(placeholder.getFieldCode());
-                placeholderVO.setDefaultValue(placeholder.getDefaultValue());
-                placeholderVO.setMappedFlag(placeholder.getMappedFlag());
-                placeholderVO.setSortNo(placeholder.getSortNo());
-                vos.add(placeholderVO);
-            }
-            vo.setPlaceholders(vos);
-            vo.setUnmappedCount(unmappedCodes(placeholders).size());
+        vo.setLogicOverridden(docTemplateLogicResolver.isOverridden(template.getTemplateCode()));
+        vo.setPlaceholderCount(prdDocPlaceholderMapper.countByTemplate(template.getId()));
+        vo.setUnmappedCount(prdDocPlaceholderMapper.countUnmapped(template.getId()));
+        if (!withDetail) {
+            vo.setScriptName(scriptName(template.getScriptCode()));
             return vo;
         }
-        vo.setUnmappedCount(prdDocPlaceholderMapper.countUnmapped(template.getId()));
+        DocTemplateLogic logic = docTemplateLogicResolver.resolve(template);
+        vo.setScriptName(scriptName(logic.scriptCode()));
+        List<DocTemplateParamVO> params = new ArrayList<>();
+        for (DocParamBinding binding : logic.paramBindings()) {
+            DocTemplateParamVO paramVO = new DocTemplateParamVO();
+            paramVO.setParamCode(binding.paramCode());
+            paramVO.setValueSource(binding.valueSource());
+            paramVO.setFieldCode(binding.fieldCode());
+            paramVO.setConstValue(binding.constValue());
+            params.add(paramVO);
+        }
+        vo.setRequiredParams(params);
+        vo.setResultFields(docTemplateLogicResolver.resultFields(logic, template.getProdTypeId()));
+        List<PrdDocPlaceholder> placeholders = prdDocPlaceholderMapper.selectByTemplate(template.getId());
+        List<DocPlaceholderVO> placeholderVOs = new ArrayList<>();
+        for (PrdDocPlaceholder placeholder : placeholders) {
+            DocPlaceholderVO placeholderVO = new DocPlaceholderVO();
+            placeholderVO.setId(placeholder.getId());
+            placeholderVO.setPlaceholderCode(placeholder.getPlaceholderCode());
+            placeholderVO.setPlaceholderName(placeholder.getPlaceholderName());
+            placeholderVO.setFieldCode(placeholder.getFieldCode());
+            placeholderVO.setMappedFlag(placeholder.getMappedFlag());
+            placeholderVO.setSortNo(placeholder.getSortNo());
+            placeholderVOs.add(placeholderVO);
+        }
+        vo.setPlaceholders(placeholderVOs);
+        vo.setUnmappedCount(docTemplateRenderer.unmappedCodes(template, placeholders).size());
         return vo;
+    }
+
+    private void assertParamBinding(List<String> declared, DocTemplateParamDTO param) {
+        if (!declared.contains(param.getParamCode())) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "入参不属于取数逻辑：" + param.getParamCode());
+        }
+        DocParamSource source = DocParamSource.parse(param.getValueSource());
+        boolean complete = source == DocParamSource.CONSTANT
+                ? StringUtils.hasText(param.getConstValue())
+                : StringUtils.hasText(param.getFieldCode());
+        if (!complete) {
+            throw new BizException(ErrorCode.DOC_TEMPLATE_PARAM_REQUIRED, param.getParamCode());
+        }
+    }
+
+    private boolean bindingComplete(DocParamBinding binding) {
+        return DocParamSource.CONSTANT == DocParamSource.parse(binding.valueSource())
+                ? StringUtils.hasText(binding.constValue())
+                : StringUtils.hasText(binding.fieldCode());
     }
 
     private String scriptName(String scriptCode) {
@@ -499,6 +628,28 @@ public class DocTemplateServiceImpl implements DocTemplateService {
             return null;
         }
         return docScriptRegistry.require(scriptCode).getName();
+    }
+
+    private DocTemplateUploadDTO toUploadDTO(PrdDocTemplate template, DocTemplateUpdateDTO dto) {
+        DocTemplateUploadDTO upload = new DocTemplateUploadDTO();
+        upload.setTemplateCode(template.getTemplateCode());
+        upload.setTemplateName(template.getTemplateName());
+        upload.setTemplateType(template.getTemplateType());
+        upload.setProdTypeId(template.getProdTypeId());
+        upload.setFileName(dto.getFileName());
+        upload.setStorageBucket(dto.getStorageBucket());
+        upload.setStoragePath(dto.getStoragePath());
+        upload.setSizeBytes(dto.getSizeBytes());
+        upload.setMimeType(dto.getMimeType());
+        upload.setContent(dto.getContent());
+        upload.setRemark(dto.getRemark());
+        return upload;
+    }
+
+    private void requireGeneratable(PrdDocTemplate template) {
+        if (!DocTemplateType.GENERATABLE.name().equals(template.getTemplateType())) {
+            throw new BizException(ErrorCode.DOC_TEMPLATE_TYPE_NOT_GENERATABLE);
+        }
     }
 
     private void requireType(Long prodTypeId) {
@@ -525,6 +676,10 @@ public class DocTemplateServiceImpl implements DocTemplateService {
             throw new BizException(ErrorCode.UNAUTHENTICATED);
         }
         return userId;
+    }
+
+    private String trimToNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
     }
 
     /**

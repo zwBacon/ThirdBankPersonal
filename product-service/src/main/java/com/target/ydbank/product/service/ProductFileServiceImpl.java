@@ -8,15 +8,23 @@ import com.target.ydbank.iam.core.IdempotentUtil;
 import com.target.ydbank.product.dto.AttachmentGenerateDTO;
 import com.target.ydbank.product.dto.AttachmentUploadDTO;
 import com.target.ydbank.product.dto.GenBatchVO;
+import com.target.ydbank.product.dto.ProductFileCatalogItemVO;
+import com.target.ydbank.product.dto.ProductFileCatalogVO;
 import com.target.ydbank.product.dto.ProductFileQueryDTO;
 import com.target.ydbank.product.dto.ProductFileVO;
+import com.target.ydbank.product.entity.PrdAttachType;
 import com.target.ydbank.product.entity.PrdProduct;
 import com.target.ydbank.product.entity.PrdProductFile;
+import com.target.ydbank.product.enums.AttachmentSource;
+import com.target.ydbank.product.enums.EnableStatus;
+import com.target.ydbank.product.enums.ProductFileCatalogStatus;
 import com.target.ydbank.product.enums.ProductFileStatus;
 import com.target.ydbank.product.enums.ProductFileType;
+import com.target.ydbank.product.mapper.PrdAttachTypeMapper;
 import com.target.ydbank.product.mapper.PrdGenDetailMapper;
 import com.target.ydbank.product.mapper.PrdProductFileMapper;
 import com.target.ydbank.product.mapper.PrdProductMapper;
+import com.target.ydbank.product.support.ProductConstants;
 import com.target.ydbank.product.support.ProductFileGateway;
 import com.target.ydbank.product.support.UserContextHolder;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -24,14 +32,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
  * 产品文件管理实现。
  * <p>
- * 生成与上传直接复用发行信息补充的批次机制（R-028），本服务负责文件视图、删除、
- * 重新生成与预览下载；依据 R-032，同名文件生成新版本、被审批引用的文件不可删除。
+ * 生成与上传直接复用发行信息补充的批次机制（R-028），本服务负责文件清单、文件视图、删除、
+ * 重新生成与预览下载；依据 R-032，同名文件生成新版本、被审批引用的文件不可删除；
+ * 附件仅在发行信息完整后可生成或上传（R-026）。
  */
 @Service
 public class ProductFileServiceImpl implements ProductFileService {
@@ -42,11 +54,22 @@ public class ProductFileServiceImpl implements ProductFileService {
     /** 重新生成幂等业务类型 */
     private static final String BIZ_TYPE_REGENERATE = "PRODUCT_FILE_REGENERATE";
 
+    /** 附件生成 / 上传 / 重新生成受限原因（R-026） */
+    private static final String ISSUE_INCOMPLETE_REASON = "发行信息补充完整后方可生成或上传附件";
+
+    /** 申报审批单文件名后缀 */
+    private static final String DECLARE_APPROVAL_FILE_SUFFIX = "-申报审批单.txt";
+
+    /** 发行审批单文件名后缀 */
+    private static final String ISSUE_APPROVAL_FILE_SUFFIX = "-发行审批单.txt";
+
     private final PrdProductMapper prdProductMapper;
 
     private final PrdProductFileMapper prdProductFileMapper;
 
     private final PrdGenDetailMapper prdGenDetailMapper;
+
+    private final PrdAttachTypeMapper prdAttachTypeMapper;
 
     private final ProductFileGateway productFileGateway;
 
@@ -55,14 +78,39 @@ public class ProductFileServiceImpl implements ProductFileService {
     private final StringRedisTemplate redisTemplate;
 
     public ProductFileServiceImpl(PrdProductMapper prdProductMapper, PrdProductFileMapper prdProductFileMapper,
-                                  PrdGenDetailMapper prdGenDetailMapper, ProductFileGateway productFileGateway,
-                                  IssueInfoService issueInfoService, StringRedisTemplate redisTemplate) {
+                                  PrdGenDetailMapper prdGenDetailMapper, PrdAttachTypeMapper prdAttachTypeMapper,
+                                  ProductFileGateway productFileGateway, IssueInfoService issueInfoService,
+                                  StringRedisTemplate redisTemplate) {
         this.prdProductMapper = prdProductMapper;
         this.prdProductFileMapper = prdProductFileMapper;
         this.prdGenDetailMapper = prdGenDetailMapper;
+        this.prdAttachTypeMapper = prdAttachTypeMapper;
         this.productFileGateway = productFileGateway;
         this.issueInfoService = issueInfoService;
         this.redisTemplate = redisTemplate;
+    }
+
+    @Override
+    public ProductFileCatalogVO catalog(Long productId) {
+        PrdProduct product = requireAccessible(productId);
+        boolean issueComplete = issueInfoService.completeness(productId).isComplete();
+        Map<String, List<PrdProductFile>> versions = loadFileVersions(productId);
+        List<ProductFileCatalogItemVO> items = new ArrayList<>();
+        items.add(approvalItem(ProductConstants.FILE_CODE_DECLARE_APPROVAL + productId,
+                product.getProdName() + DECLARE_APPROVAL_FILE_SUFFIX, versions));
+        items.add(approvalItem(ProductConstants.FILE_CODE_ISSUE_APPROVAL + productId,
+                product.getProdName() + ISSUE_APPROVAL_FILE_SUFFIX, versions));
+        for (PrdAttachType attachType : listAttachTypes(product.getProdTypeId())) {
+            items.add(attachmentItem(product, attachType, issueComplete, versions));
+        }
+        ProductFileCatalogVO vo = new ProductFileCatalogVO();
+        vo.setProductId(product.getId());
+        vo.setProdCode(product.getProdCode());
+        vo.setProdName(product.getProdName());
+        vo.setProdStatus(product.getProdStatus());
+        vo.setIssueCompleteFlag(issueComplete ? 1 : 0);
+        vo.setItems(items);
+        return vo;
     }
 
     @Override
@@ -192,6 +240,122 @@ public class ProductFileServiceImpl implements ProductFileService {
             throw new BizException(ErrorCode.PRODUCT_FILE_NOT_FOUND);
         }
         return file;
+    }
+
+    /**
+     * 文件登记记录按文件编码分组，组内版本号倒序，首条即最新版本。
+     */
+    private Map<String, List<PrdProductFile>> loadFileVersions(Long productId) {
+        Map<String, List<PrdProductFile>> versions = new LinkedHashMap<>();
+        for (PrdProductFile file : prdProductFileMapper.selectList(Wrappers.<PrdProductFile>lambdaQuery()
+                .eq(PrdProductFile::getProductId, productId)
+                .orderByAsc(PrdProductFile::getFileCode)
+                .orderByDesc(PrdProductFile::getVersionNo))) {
+            versions.computeIfAbsent(file.getFileCode(), key -> new ArrayList<>()).add(file);
+        }
+        return versions;
+    }
+
+    /**
+     * 审批单行：由提交审批时生成，清单内仅支持预览、下载、删除（R-032 引用后不可删除）。
+     */
+    private ProductFileCatalogItemVO approvalItem(String fileCode, String expectedFileName,
+                                                  Map<String, List<PrdProductFile>> versions) {
+        ProductFileCatalogItemVO item = newItem(fileCode, expectedFileName);
+        item.setFileType(ProductFileType.APPROVAL.name());
+        item.setRequiredFlag(1);
+        item.setGenerableFlag(0);
+        fillLatest(item, versions.get(fileCode));
+        item.setCanDelete(canDelete(item));
+        return item;
+    }
+
+    /**
+     * 附件行：可生成性与上传性由附件类型配置与发行信息完整性共同判定（R-026）。
+     */
+    private ProductFileCatalogItemVO attachmentItem(PrdProduct product, PrdAttachType attachType,
+                                                    boolean issueComplete,
+                                                    Map<String, List<PrdProductFile>> versions) {
+        String fileCode = ProductConstants.FILE_CODE_ATTACHMENT + product.getId() + "_" + attachType.getAttachCode();
+        ProductFileCatalogItemVO item = newItem(fileCode,
+                product.getProdName() + "-" + attachType.getAttachName() + ".txt");
+        item.setFileType(ProductFileType.ATTACHMENT.name());
+        item.setAttachCode(attachType.getAttachCode());
+        item.setAttachName(attachType.getAttachName());
+        item.setRequiredFlag(attachType.getRequiredFlag());
+        item.setGenerableFlag(attachType.getGenerableFlag());
+        fillLatest(item, versions.get(fileCode));
+        boolean generable = Integer.valueOf(1).equals(attachType.getGenerableFlag());
+        boolean hasFile = item.getFileRecordId() != null;
+        item.setCanGenerate(generable && issueComplete);
+        item.setCanUpload(issueComplete);
+        item.setCanRegenerate(generable && hasFile && issueComplete);
+        item.setCanDelete(canDelete(item));
+        if (!issueComplete) {
+            item.setBlockedReason(ISSUE_INCOMPLETE_REASON);
+        }
+        return item;
+    }
+
+    private ProductFileCatalogItemVO newItem(String fileCode, String expectedFileName) {
+        ProductFileCatalogItemVO item = new ProductFileCatalogItemVO();
+        item.setRowKey(fileCode);
+        item.setFileCode(fileCode);
+        item.setFileName(expectedFileName);
+        item.setStatus(ProductFileCatalogStatus.NOT_GENERATED.name());
+        item.setVersionNo(0);
+        item.setVersionCount(0);
+        item.setRefFlag(0);
+        return item;
+    }
+
+    /**
+     * 当前版本回填：取版本状态为当前版本（ENABLED）的最新记录，没有记录即保持未生成。
+     */
+    private void fillLatest(ProductFileCatalogItemVO item, List<PrdProductFile> versions) {
+        if (versions == null || versions.isEmpty()) {
+            return;
+        }
+        item.setVersionCount(versions.size());
+        PrdProductFile latest = null;
+        for (PrdProductFile file : versions) {
+            if (ProductFileStatus.ENABLED.name().equals(file.getStatus())) {
+                latest = file;
+                break;
+            }
+        }
+        if (latest == null) {
+            return;
+        }
+        item.setStatus(AttachmentSource.UPLOADED.name().equals(latest.getSourceType())
+                ? ProductFileCatalogStatus.UPLOADED.name() : ProductFileCatalogStatus.GENERATED.name());
+        item.setSourceType(latest.getSourceType());
+        item.setFileRecordId(latest.getId());
+        item.setFileId(latest.getFileId());
+        item.setFileName(latest.getFileName());
+        item.setVersionNo(latest.getVersionNo());
+        item.setRefFlag(latest.getRefFlag());
+        item.setUpdateTime(latest.getUpdateTime());
+        item.setCanPreview(true);
+        item.setCanDownload(true);
+    }
+
+    /**
+     * 删除可行性：存在当前版本且未被审批引用，被引用文件不可删除（R-032）。
+     */
+    private boolean canDelete(ProductFileCatalogItemVO item) {
+        return item.getFileRecordId() != null && !Integer.valueOf(1).equals(item.getRefFlag());
+    }
+
+    /**
+     * 附件类型清单：启用中并按排序号升序，与发行信息补充页保持一致。
+     */
+    private List<PrdAttachType> listAttachTypes(Long prodTypeId) {
+        return prdAttachTypeMapper.selectList(Wrappers.<PrdAttachType>lambdaQuery()
+                .eq(PrdAttachType::getProdTypeId, prodTypeId)
+                .eq(PrdAttachType::getStatus, EnableStatus.ENABLED.name())
+                .orderByAsc(PrdAttachType::getSortNo)
+                .orderByAsc(PrdAttachType::getId));
     }
 
     private PrdProduct requireAccessible(Long productId) {

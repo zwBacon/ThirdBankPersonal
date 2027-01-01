@@ -34,8 +34,9 @@ public class ConfigFileInternalController implements ConfigFileFeignApi {
     }
 
     @Override
-    public Result<FileVO> commit(FileCommitDTO dto) {
-        return Result.ok(platformFileService.commit(dto, null));
+    public Result<FileVO> commit(FileCommitDTO dto, String idempotentKey) {
+        // 幂等键由调用方透传，服务端校验不放宽（R-035）
+        return Result.ok(platformFileService.commit(dto, idempotentKey));
     }
 
     @Override

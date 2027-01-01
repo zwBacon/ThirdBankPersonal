@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 文档模板视图对象：含占位符清单与未映射数量，供页面判定是否可启用。
+ * 文档模板视图对象：含取数逻辑、必需入参、结果字段与占位符映射，供页面判定是否可启用。
  */
 @Data
 public class DocTemplateVO implements Serializable {
@@ -32,14 +32,20 @@ public class DocTemplateVO implements Serializable {
     /** 模板文件 ID */
     private Long fileId;
 
-    /** 取数脚本编码 */
+    /** 取数脚本编码（页面配置的默认取数逻辑） */
     private String scriptCode;
 
     /** 取数脚本名称 */
     private String scriptName;
 
-    /** 脚本参数配置，JSON 格式 */
-    private String scriptParams;
+    /** 取数逻辑是否已被代码覆盖 */
+    private Boolean logicOverridden;
+
+    /** 必需入参绑定 */
+    private List<DocTemplateParamVO> requiredParams;
+
+    /** 取数逻辑可提供的结果字段 */
+    private List<String> resultFields;
 
     /** 状态：ENABLED-启用 / DISABLED-停用 */
     private String status;
@@ -47,8 +53,11 @@ public class DocTemplateVO implements Serializable {
     /** 备注 */
     private String remark;
 
-    /** 占位符清单 */
+    /** 占位符清单（详情返回） */
     private List<DocPlaceholderVO> placeholders;
+
+    /** 占位符总数 */
+    private Integer placeholderCount;
 
     /** 未完成映射的占位符数量 */
     private Integer unmappedCount;

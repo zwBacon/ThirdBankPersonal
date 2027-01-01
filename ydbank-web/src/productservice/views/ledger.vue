@@ -21,9 +21,11 @@ import {
   YdConfirmDialog,
   YdDateRangePicker,
   YdDialog,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTreeSelect,
+  type ActionIconName,
   type DateRange,
   type SelectOption,
   type SelectValue,
@@ -53,7 +55,7 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<ProductVO[]>([])
-const total = ref(0)
+const total = ref<string>('0')
 const prodTypes = ref<ProdTypeVO[]>([])
 const catalogs = ref<CatalogVO[]>([])
 const exporting = ref(false)
@@ -78,10 +80,10 @@ function buildQuery() {
   return {
     prodName: query.prodName || undefined,
     prodCode: query.prodCode || undefined,
-    prodTypeId: query.prodTypeId === null ? undefined : Number(query.prodTypeId),
+    prodTypeId: query.prodTypeId === null ? undefined : String(query.prodTypeId),
     prodStatus: query.prodStatus === null ? undefined : String(query.prodStatus),
-    catalogId: query.catalogId === null ? undefined : Number(query.catalogId),
-    createBy: query.createBy ? Number(query.createBy) : undefined,
+    catalogId: query.catalogId === null ? undefined : String(query.catalogId),
+    createBy: query.createBy || undefined,
     createDateFrom: query.createRange?.[0] || undefined,
     createDateTo: query.createRange?.[1] || undefined,
   }
@@ -138,6 +140,7 @@ interface RowAction {
   code: string
   label: string
   perm: string
+  icon: ActionIconName
 }
 
 const ACTION_META: Record<string, { perm: string }> = {
@@ -150,27 +153,43 @@ const ACTION_META: Record<string, { perm: string }> = {
   CHANGE: { perm: 'PRODUCT_CHANGE_CREATE' },
 }
 
+/** 行内动作图标：动作清单由后端下发，图标按动作码固定映射 */
+const ACTION_ICONS: Record<string, ActionIconName> = {
+  EDIT: 'edit',
+  ISSUE_FILL: 'settings',
+  FILE_MANAGE: 'list',
+  SUBMIT_APPROVAL: 'submit',
+  SHELF: 'publish',
+  UNSHELF: 'offline',
+  CHANGE: 'change',
+}
+
 function rowActions(row: ProductVO): RowAction[] {
   return (row.actions ?? [])
     .filter((code) => ACTION_META[code] !== undefined)
-    .map((code) => ({ code, label: PRODUCT_ACTION_LABELS[code] ?? code, perm: ACTION_META[code].perm }))
+    .map((code) => ({
+      code,
+      label: PRODUCT_ACTION_LABELS[code] ?? code,
+      perm: ACTION_META[code].perm,
+      icon: ACTION_ICONS[code] ?? 'settings',
+    }))
 }
 
 function handleAction(row: ProductVO, code: string) {
   if (code === 'EDIT') {
-    router.push({ path: '/product/create/new', query: { productId: String(row.id) } })
+    router.push({ path: '/product/create/new', query: { productId: row.id } })
     return
   }
   if (code === 'ISSUE_FILL') {
-    router.push({ path: '/product/config/issue-info', query: { productId: String(row.id) } })
+    router.push({ path: '/product/config/issue-info', query: { productId: row.id } })
     return
   }
   if (code === 'FILE_MANAGE') {
-    router.push({ path: '/product/config/file', query: { productId: String(row.id) } })
+    router.push({ path: '/product/config/file', query: { productId: row.id } })
     return
   }
   if (code === 'CHANGE') {
-    router.push({ path: '/product/maintain/change', query: { productId: String(row.id) } })
+    router.push({ path: '/product/maintain/change', query: { productId: row.id } })
     return
   }
   if (code === 'SUBMIT_APPROVAL') {
@@ -346,24 +365,20 @@ onMounted(async () => {
             <td>{{ row.issueCompleteFlag === 1 ? '完整' : '未完整' }}</td>
             <td>{{ formatDateTime(row.createTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'PRODUCT_LEDGER_DETAIL'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="view"
+                text="产品详情"
                 @click="openDetail(row)"
-              >
-                详情
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-for="action in rowActions(row)"
                 :key="action.code"
                 v-permission="action.perm"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                :icon="action.icon"
+                :text="action.label"
                 @click="handleAction(row, action.code)"
-              >
-                {{ action.label }}
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

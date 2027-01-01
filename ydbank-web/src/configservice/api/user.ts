@@ -7,19 +7,19 @@ import { configApi } from './client'
 
 /** 用户视图：不含密码，密码任何接口均不可回显 */
 export interface SysUserVO {
-  id: number
+  id: string
   username: string
   realName: string
-  orgId: number
+  orgId: string
   orgName: string
-  deptId: number
+  deptId: string
   deptName: string
-  positionId: number
+  positionId: string
   positionName: string
-  roleId: number
+  roleId: string
   roleName: string
   /** 附加角色 ID，可多选 */
-  extraRoleIds: number[]
+  extraRoleIds: string[]
   extraRoleNames: string[]
   mobile: string | null
   email: string | null
@@ -43,9 +43,9 @@ export interface SysUserVO {
 
 /** 用户查询条件 */
 export interface SysUserQuery {
-  orgId?: number | null
-  deptId?: number | null
-  positionId?: number | null
+  orgId?: string | null
+  deptId?: string | null
+  positionId?: string | null
   username?: string
   realName?: string
   status?: string
@@ -57,10 +57,10 @@ export interface SysUserQuery {
 export interface SysUserSave {
   username: string
   realName: string
-  orgId: number | null
-  deptId: number | null
-  positionId: number | null
-  extraRoleIds: number[]
+  orgId: string | null
+  deptId: string | null
+  positionId: string | null
+  extraRoleIds: string[]
   mobile?: string
   email?: string
   phone?: string
@@ -73,22 +73,22 @@ export interface SysUserSave {
 }
 
 export const userApi = {
-  /** 新增用户，返回用户 ID */
-  add: (payload: SysUserSave) => configApi.post<number>('/org/user', payload),
+  /** 新增用户，返回用户 ID（后端 Result<Long>，JSON 为字符串） */
+  add: (payload: SysUserSave) => configApi.post<string>('/org/user', payload),
   /** 修改用户：基本信息、所属岗位与附加角色 */
-  update: (userId: number, payload: SysUserSave) => configApi.put<void>(`/org/user/${userId}`, payload),
+  update: (userId: string, payload: SysUserSave) => configApi.put<void>(`/org/user/${userId}`, payload),
   /** 启用用户 */
-  enable: (userId: number) => configApi.post<void>(`/org/user/${userId}/enable`),
+  enable: (userId: string) => configApi.post<void>(`/org/user/${userId}/enable`),
   /** 停用用户：存在在途审批任务时拒绝停用 */
-  disable: (userId: number) => configApi.post<void>(`/org/user/${userId}/disable`),
+  disable: (userId: string) => configApi.post<void>(`/org/user/${userId}/disable`),
   /** 重置密码：重置为初始口令并置首登标志 */
-  resetPassword: (userId: number) => configApi.post<void>(`/org/user/${userId}/reset-password`),
+  resetPassword: (userId: string) => configApi.post<void>(`/org/user/${userId}/reset-password`),
   /** 用户详情 */
-  get: (userId: number) => configApi.get<SysUserVO>(`/org/user/${userId}`),
+  get: (userId: string) => configApi.get<SysUserVO>(`/org/user/${userId}`),
   /** 分页查询用户 */
   page: (query: SysUserQuery) => configApi.get<PageResult<SysUserVO>>('/org/user', query),
-  /** 离岗交接检查：在途审批任务数 */
-  pendingApprovals: (userId: number) => configApi.get<number>(`/org/user/${userId}/pending-approvals`),
+  /** 离岗交接检查：在途审批任务数（后端 Result<Long>，JSON 为字符串） */
+  pendingApprovals: (userId: string) => configApi.get<string>(`/org/user/${userId}/pending-approvals`),
 }
 
 export type UserApi = typeof userApi

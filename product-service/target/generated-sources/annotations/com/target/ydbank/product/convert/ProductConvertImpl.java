@@ -8,8 +8,8 @@ import org.springframework.stereotype.Component;
 
 @Generated(
     value = "org.mapstruct.ap.MappingProcessor",
-    date = "2026-12-29T17:27:14+0800",
-    comments = "version: 1.5.5.Final, compiler: javac, environment: Java 21.0.12 (Microsoft)"
+    date = "2027-01-01T22:58:05+0800",
+    comments = "version: 1.5.5.Final, compiler: javac, environment: Java 21.0.9 (Microsoft)"
 )
 @Component
 public class ProductConvertImpl implements ProductConvert {
@@ -22,7 +22,6 @@ public class ProductConvertImpl implements ProductConvert {
 
         PrdProduct prdProduct = new PrdProduct();
 
-        prdProduct.setProdCode( dto.getProdCode() );
         prdProduct.setProdName( dto.getProdName() );
         prdProduct.setProdTypeId( dto.getProdTypeId() );
         prdProduct.setCatalogId( dto.getCatalogId() );
@@ -39,7 +38,6 @@ public class ProductConvertImpl implements ProductConvert {
         }
 
         entity.setVersion( dto.getVersion() );
-        entity.setProdCode( dto.getProdCode() );
         entity.setProdName( dto.getProdName() );
         entity.setCatalogId( dto.getCatalogId() );
         entity.setCurrency( dto.getCurrency() );

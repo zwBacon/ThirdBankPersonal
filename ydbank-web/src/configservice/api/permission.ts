@@ -8,9 +8,9 @@ import { configApi } from './client'
 
 /** 权限资源视图 */
 export interface SysPermissionVO {
-  id: number
+  id: string
   moduleCode: string
-  menuId: number | null
+  menuId: string | null
   menuName: string | null
   permCode: string
   permName: string
@@ -49,7 +49,7 @@ export interface SysPermissionSave {
 
 /** 引用该权限资源的角色 */
 export interface SysPermissionRole {
-  roleId: number
+  roleId: string
   roleCode: string
   roleName: string
   status: string
@@ -59,14 +59,15 @@ export const permissionApi = {
   /** 分页查询权限资源 */
   page: (query: SysPermissionQuery) => configApi.get<PageResult<SysPermissionVO>>('/permission', query),
   /** 编辑权限名称与分组 */
-  update: (permissionId: number, payload: SysPermissionSave) =>
+  update: (permissionId: string, payload: SysPermissionSave) =>
     configApi.put<void>(`/permission/${permissionId}`, payload),
   /** 启用权限资源 */
-  enable: (permissionId: number) => configApi.post<void>(`/permission/${permissionId}/enable`),
+  enable: (permissionId: string) => configApi.post<void>(`/permission/${permissionId}/enable`),
   /** 停用权限资源：网关拦截该权限码并返回 423 */
-  disable: (permissionId: number) => configApi.post<void>(`/permission/${permissionId}/disable`),
+  disable: (permissionId: string) => configApi.post<void>(`/permission/${permissionId}/disable`),
   /** 查看引用该权限资源的角色 */
-  references: (permissionId: number) => configApi.get<SysPermissionRole[]>(`/permission/${permissionId}/roles`),
+  references: (permissionId: string) =>
+    configApi.get<SysPermissionRole[]>(`/permission/${permissionId}/roles`),
 }
 
 export type PermissionApi = typeof permissionApi

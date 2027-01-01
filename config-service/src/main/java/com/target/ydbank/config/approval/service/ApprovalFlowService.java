@@ -40,25 +40,25 @@ public interface ApprovalFlowService {
     /**
      * 启用模板：校验节点完整性与同业务类型启用唯一性。
      */
-    void enable(Long flowId, String idempotentKey);
+    void enable(Long flowId, String moduleCode, String idempotentKey);
 
     /**
      * 停用模板，不影响在途实例。
      */
-    void disable(Long flowId, String idempotentKey);
+    void disable(Long flowId, String moduleCode, String idempotentKey);
 
     /**
      * 删除模板：启用中的模板不可删除。
      */
-    void delete(Long flowId, String idempotentKey);
+    void delete(Long flowId, String moduleCode, String idempotentKey);
 
     /**
      * 复制模板：生成停用状态的副本，节点配置一并复制。
      */
-    Long copy(Long flowId, String idempotentKey);
+    Long copy(Long flowId, String moduleCode, String idempotentKey);
 
     /**
      * 模板详情，含节点列表（流程预览）。
      */
-    FlowDetailVO getDetail(Long flowId);
+    FlowDetailVO getDetail(Long flowId, String moduleCode);
 }

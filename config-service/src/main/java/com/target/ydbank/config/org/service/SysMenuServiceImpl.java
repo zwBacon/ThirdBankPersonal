@@ -14,6 +14,7 @@ import com.target.ydbank.config.org.mapper.SysMenuMapper;
 import com.target.ydbank.iam.core.BizException;
 import com.target.ydbank.iam.core.ErrorCode;
 import com.target.ydbank.iam.core.IdempotentUtil;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,7 @@ import java.util.function.Supplier;
  * 删除前校验下级菜单、角色引用与权限资源引用；写操作携带幂等键（R-035）。
  */
 @Service
+@Slf4j
 public class SysMenuServiceImpl implements SysMenuService {
 
     /** 新增菜单幂等业务类型 */
@@ -218,6 +220,7 @@ public class SysMenuServiceImpl implements SysMenuService {
     private String resolveModuleCode(Long parentId, String requestModuleCode) {
         if (parentId == null) {
             if (!StringUtils.hasText(requestModuleCode)) {
+                log.info("resolveModuleCode requestModuleCode is empty:{}", requestModuleCode);
                 throw new BizException(ErrorCode.PARAM_MISSING);
             }
             return requestModuleCode.trim().toUpperCase(Locale.ROOT);

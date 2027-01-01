@@ -2,6 +2,7 @@ package com.target.ydbank.config.approval.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.target.ydbank.config.approval.dto.ApproveDTO;
+import com.target.ydbank.config.approval.dto.ReturnDTO;
 import com.target.ydbank.config.approval.dto.SubmitDTO;
 import com.target.ydbank.config.approval.entity.PltApprovalFlow;
 import com.target.ydbank.config.approval.entity.PltApprovalInstance;
@@ -325,6 +326,86 @@ class ApprovalEngineServiceImplTest {
         verify(pltApprovalTaskMapper).casFinish(eq(1L), eq("PENDING"), eq("APPROVED"), any(), any(), any(), any());
     }
 
+    @Test
+    @DisplayName("首节点没有上一节点，退回上一节点被拒绝且不改任务状态")
+    void returnBackShouldRejectPrevNodeAtFirstNode() {
+        UserContextHolder.set(FIRST_APPROVER);
+        PltApprovalInstance instance = instance(List.of(node(100L, "初审", 1, FIRST_APPROVER, 0)));
+        when(pltApprovalTaskMapper.selectById(1L)).thenReturn(task(1L, 100L, 1, FIRST_APPROVER));
+        when(pltApprovalInstanceMapper.selectById(10L)).thenReturn(instance);
+        lenient().when(sysUserMapper.selectById(FIRST_APPROVER)).thenReturn(user(FIRST_APPROVER, "审批人甲"));
+
+        BizException exception = assertThrows(BizException.class,
+                () -> engineService.returnBack(1L, returnDTO("请补充要素"), IDEMPOTENT_KEY));
+
+        assertEquals(ErrorCode.NODE_ORDER_INVALID.getCode(), exception.getCode());
+        verify(pltApprovalTaskMapper, never()).casFinish(any(), anyString(), anyString(), any(), any(), any(), any());
+        verify(pltApprovalInstanceMapper, never()).advanceNode(any(), anyString(), anyString(), any(), any(), any(),
+                any());
+    }
+
+    @Test
+    @DisplayName("非首节点退回上一节点，流转到前一节点并生成任务")
+    void returnBackShouldMoveToPreviousNode() {
+        UserContextHolder.set(SECOND_APPROVER);
+        PltApprovalInstance instance = instance(List.of(
+                node(100L, "初审", 1, FIRST_APPROVER, 0),
+                node(101L, "复审", 2, SECOND_APPROVER, 0)));
+        when(pltApprovalTaskMapper.selectById(2L)).thenReturn(task(2L, 101L, 2, SECOND_APPROVER));
+        when(pltApprovalInstanceMapper.selectById(10L)).thenReturn(instance);
+        lenient().when(sysUserMapper.selectById(SECOND_APPROVER)).thenReturn(user(SECOND_APPROVER, "审批人乙"));
+        when(sysUserMapper.selectById(FIRST_APPROVER)).thenReturn(user(FIRST_APPROVER, "审批人甲"));
+        when(pltApprovalTaskMapper.casFinish(eq(2L), eq("PENDING"), eq("RETURNED"), any(), any(), any(), any()))
+                .thenReturn(1);
+        when(pltApprovalInstanceMapper.advanceNode(eq(10L), eq("APPROVING"), eq("APPROVING"), eq(100L),
+                eq("初审"), any(), any())).thenReturn(1);
+
+        engineService.returnBack(2L, returnDTO("退回补充要素"), IDEMPOTENT_KEY);
+
+        verify(pltApprovalInstanceMapper).advanceNode(eq(10L), eq("APPROVING"), eq("APPROVING"), eq(100L),
+                eq("初审"), any(), any());
+        ArgumentCaptor<PltApprovalTask> captor = ArgumentCaptor.forClass(PltApprovalTask.class);
+        verify(pltApprovalTaskMapper).insert(captor.capture());
+        assertEquals(FIRST_APPROVER, captor.getValue().getApproverId());
+    }
+
+    @Test
+    @DisplayName("退回指定节点只能选当前节点之前的节点")
+    void returnBackShouldRejectLaterSpecifiedTarget() {
+        UserContextHolder.set(SECOND_APPROVER);
+        PltApprovalNode second = node(101L, "复审", 2, SECOND_APPROVER, 0);
+        second.setBackStrategy("SPECIFIED_NODE");
+        second.setBackTargetNodeCode("NODE_2");
+        PltApprovalInstance instance = instance(List.of(node(100L, "初审", 1, FIRST_APPROVER, 0), second));
+        when(pltApprovalTaskMapper.selectById(2L)).thenReturn(task(2L, 101L, 2, SECOND_APPROVER));
+        when(pltApprovalInstanceMapper.selectById(10L)).thenReturn(instance);
+        lenient().when(sysUserMapper.selectById(SECOND_APPROVER)).thenReturn(user(SECOND_APPROVER, "审批人乙"));
+
+        BizException exception = assertThrows(BizException.class,
+                () -> engineService.returnBack(2L, returnDTO("退回自身"), IDEMPOTENT_KEY));
+
+        assertEquals(ErrorCode.NODE_ORDER_INVALID.getCode(), exception.getCode());
+        verify(pltApprovalTaskMapper, never()).casFinish(any(), anyString(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("节点退回策略非法时拒绝退回，不降级为退回上一节点")
+    void returnBackShouldRejectUnknownStrategy() {
+        UserContextHolder.set(SECOND_APPROVER);
+        PltApprovalNode second = node(101L, "复审", 2, SECOND_APPROVER, 0);
+        second.setBackStrategy("BACK_ANY");
+        PltApprovalInstance instance = instance(List.of(node(100L, "初审", 1, FIRST_APPROVER, 0), second));
+        when(pltApprovalTaskMapper.selectById(2L)).thenReturn(task(2L, 101L, 2, SECOND_APPROVER));
+        when(pltApprovalInstanceMapper.selectById(10L)).thenReturn(instance);
+        lenient().when(sysUserMapper.selectById(SECOND_APPROVER)).thenReturn(user(SECOND_APPROVER, "审批人乙"));
+
+        BizException exception = assertThrows(BizException.class,
+                () -> engineService.returnBack(2L, returnDTO("退回补充要素"), IDEMPOTENT_KEY));
+
+        assertEquals(ErrorCode.NODE_ORDER_INVALID.getCode(), exception.getCode());
+        verify(pltApprovalTaskMapper, never()).casFinish(any(), anyString(), anyString(), any(), any(), any(), any());
+    }
+
     private SubmitDTO submitDTO(String urgency) {
         SubmitDTO dto = new SubmitDTO();
         dto.setBizType(BIZ_TYPE);
@@ -337,6 +418,12 @@ class ApprovalEngineServiceImplTest {
 
     private ApproveDTO approveDTO(String opinion) {
         ApproveDTO dto = new ApproveDTO();
+        dto.setOpinion(opinion);
+        return dto;
+    }
+
+    private ReturnDTO returnDTO(String opinion) {
+        ReturnDTO dto = new ReturnDTO();
         dto.setOpinion(opinion);
         return dto;
     }

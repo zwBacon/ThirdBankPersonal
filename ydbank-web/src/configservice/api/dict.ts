@@ -6,7 +6,7 @@ import { configApi } from './client'
 
 /** 字典类型视图 */
 export interface DictTypeVO {
-  id: number
+  id: string
   moduleCode: string
   dictTypeCode: string
   dictTypeName: string
@@ -23,9 +23,9 @@ export interface DictTypeVO {
 
 /** 字典项视图 */
 export interface DictItemVO {
-  id: number
+  id: string
   moduleCode: string
-  dictTypeId: number
+  dictTypeId: string
   itemCode: string
   /** 字典值，创建后不可修改 */
   itemValue: string
@@ -56,7 +56,7 @@ export interface DictTypeSave {
 
 /** 字典项新增 / 修改请求 */
 export interface DictItemSave {
-  dictTypeId?: number | null
+  dictTypeId?: string | null
   itemCode?: string
   itemValue?: string
   itemLabel: string
@@ -68,21 +68,21 @@ export interface DictItemSave {
 export const dictApi = {
   /** 查询字典类型：本模块字典 + 全局字典 */
   listTypes: (query: DictTypeQuery) => configApi.get<DictTypeVO[]>('/platform/dict/types', query),
-  /** 新增模块字典类型 */
-  addType: (payload: DictTypeSave) => configApi.post<number>('/platform/dict/types', payload),
+  /** 新增模块字典类型（后端 Result<Long>，JSON 为字符串） */
+  addType: (payload: DictTypeSave) => configApi.post<string>('/platform/dict/types', payload),
   /** 修改字典类型名称与描述 */
-  updateType: (typeId: number, payload: DictTypeSave) =>
+  updateType: (typeId: string, payload: DictTypeSave) =>
     configApi.put<void>(`/platform/dict/types/${typeId}`, payload),
   /** 按字典类型编码查询字典项 */
   listItems: (dictTypeCode: string, moduleCode?: string) =>
     configApi.get<DictItemVO[]>('/platform/dict/items', { dictTypeCode, moduleCode }),
-  /** 新增字典项：字典值创建后不可修改 */
-  addItem: (payload: DictItemSave) => configApi.post<number>('/platform/dict/items', payload),
+  /** 新增字典项：字典值创建后不可修改（后端 Result<Long>，JSON 为字符串） */
+  addItem: (payload: DictItemSave) => configApi.post<string>('/platform/dict/items', payload),
   /** 修改字典项显示名、排序与备注 */
-  updateItem: (itemId: number, payload: DictItemSave) =>
+  updateItem: (itemId: string, payload: DictItemSave) =>
     configApi.put<void>(`/platform/dict/items/${itemId}`, payload),
   /** 启用或停用字典项 */
-  changeItemEnabled: (itemId: number, enabledFlag: number) =>
+  changeItemEnabled: (itemId: string, enabledFlag: number) =>
     configApi.post<void>(`/platform/dict/items/${itemId}/enabled`, undefined, {
       params: { enabledFlag },
     }),

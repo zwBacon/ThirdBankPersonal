@@ -11,14 +11,17 @@ com\target\ydbank\product\dto\ProductFieldVO.class
 com\target\ydbank\product\service\AttachTypeService.class
 com\target\ydbank\product\enums\ProductStatus.class
 com\target\ydbank\product\support\script\ProductIssueElementScript.class
+com\target\ydbank\product\support\DocTemplateLogicOverride.class
 com\target\ydbank\product\dto\FieldDefSnapshotVO.class
 com\target\ydbank\product\entity\PrdDocPlaceholder.class
 com\target\ydbank\product\convert\FieldDefConvertImpl.class
 com\target\ydbank\product\entity\PrdProductExt.class
 com\target\ydbank\product\entity\PrdCatalog.class
 com\target\ydbank\product\dto\IssueCompletenessVO.class
+com\target\ydbank\product\mapper\PrdDocTemplateParamMapper.class
 com\target\ydbank\product\enums\ProductAction.class
 com\target\ydbank\product\enums\ShelfPlanAction.class
+com\target\ydbank\product\dto\ProductFileCatalogItemVO.class
 com\target\ydbank\product\service\FieldDefService.class
 com\target\ydbank\product\dto\IssueSaveDTO.class
 com\target\ydbank\product\controller\ProductSaleInternalController.class
@@ -30,16 +33,17 @@ com\target\ydbank\product\dto\GenDetailVO.class
 com\target\ydbank\product\dto\DocTemplateQueryDTO.class
 com\target\ydbank\product\support\IssueCompletenessEngine.class
 com\target\ydbank\product\convert\ProdTypeConvertImpl.class
+com\target\ydbank\product\dto\DocTemplateLogicDTO.class
 com\target\ydbank\product\entity\PrdProductFile.class
 com\target\ydbank\product\dto\FieldDefVO.class
 com\target\ydbank\product\mapper\PrdGenBatchMapper.class
 com\target\ydbank\product\service\ProductService.class
 com\target\ydbank\product\dto\ShelfPlanCreateDTO.class
 com\target\ydbank\product\dto\AttachmentGenerateDTO.class
+com\target\ydbank\product\support\DocTemplateLogic.class
 com\target\ydbank\product\support\UserContextHolder.class
 com\target\ydbank\product\dto\SaleOrgSaveDTO.class
 com\target\ydbank\product\dto\IssueAttachmentVO.class
-com\target\ydbank\product\enums\PlaceholderSourceType.class
 com\target\ydbank\product\controller\DashboardController.class
 com\target\ydbank\product\dto\FieldDefUpdateDTO.class
 com\target\ydbank\product\dto\FieldDefVersionVO.class
@@ -61,6 +65,7 @@ com\target\ydbank\product\entity\PrdAttachType.class
 com\target\ydbank\product\entity\PrdProductShelfPlan.class
 com\target\ydbank\product\service\DashboardServiceImpl.class
 com\target\ydbank\product\config\AttachmentAsyncConfig.class
+com\target\ydbank\product\support\DocParamBinding.class
 com\target\ydbank\product\feign\dto\RemoteFilePresignVO.class
 com\target\ydbank\product\service\DocTemplateService.class
 com\target\ydbank\product\dto\ProdTypeQueryDTO.class
@@ -72,6 +77,7 @@ com\target\ydbank\product\dto\ProductQueryDTO.class
 com\target\ydbank\product\dto\ChangeVersionVO.class
 com\target\ydbank\product\service\ShelfService.class
 com\target\ydbank\product\convert\CatalogConvertImpl.class
+com\target\ydbank\product\enums\ProductFileCatalogStatus.class
 com\target\ydbank\product\feign\FeignContextConfig.class
 com\target\ydbank\product\dto\ChangeCompareVO.class
 com\target\ydbank\product\mapper\PrdTypeMapper.class
@@ -107,6 +113,7 @@ com\target\ydbank\product\config\RequestContextFilter.class
 com\target\ydbank\product\service\DocTemplateServiceImpl.class
 com\target\ydbank\product\entity\PrdProduct.class
 com\target\ydbank\product\dto\ProductFieldValueDTO.class
+com\target\ydbank\product\entity\PrdDocTemplateParam.class
 com\target\ydbank\product\convert\CatalogConvert.class
 com\target\ydbank\product\support\script\ProductBaseInfoScript.class
 com\target\ydbank\product\dto\NameCountVO.class
@@ -125,6 +132,7 @@ com\target\ydbank\product\dto\GenBatchVO.class
 com\target\ydbank\product\mapper\PrdProductExtMapper.class
 com\target\ydbank\product\controller\IssueInfoController.class
 com\target\ydbank\product\controller\DocTemplateController.class
+com\target\ydbank\product\feign\ConfigPermissionFeignClient.class
 com\target\ydbank\product\service\DashboardService.class
 com\target\ydbank\product\config\MybatisPlusConfig.class
 com\target\ydbank\product\service\ProductFileService.class
@@ -133,6 +141,8 @@ com\target\ydbank\product\support\ConfigProductFileGateway.class
 com\target\ydbank\product\service\ProductServiceImpl.class
 com\target\ydbank\product\enums\AttachmentSource.class
 com\target\ydbank\product\dto\DocPlaceholderMapDTO.class
+com\target\ydbank\product\support\ProductCodeGenerator.class
+com\target\ydbank\product\dto\DocTemplateParamDTO.class
 com\target\ydbank\product\dto\DocTemplateUpdateDTO.class
 com\target\ydbank\product\service\SaleProductServiceImpl.class
 com\target\ydbank\product\service\ProdTypeService.class
@@ -144,6 +154,7 @@ com\target\ydbank\product\dto\ChannelPublishDTO.class
 com\target\ydbank\product\dto\DocTemplateVO.class
 com\target\ydbank\product\enums\FieldStage.class
 com\target\ydbank\product\dto\ProductChannelVO.class
+com\target\ydbank\product\mapper\PrdCodeSeqMapper.class
 com\target\ydbank\product\support\ProductConstants.class
 com\target\ydbank\product\feign\dto\RemoteFileVO.class
 com\target\ydbank\product\dto\ProductSaveDTO.class
@@ -156,6 +167,7 @@ com\target\ydbank\product\service\ProductFileServiceImpl.class
 com\target\ydbank\product\service\AttachTypeServiceImpl.class
 com\target\ydbank\product\support\DocScriptRegistry.class
 com\target\ydbank\product\dto\DocScriptVO.class
+com\target\ydbank\product\support\PermissionScanRunner.class
 com\target\ydbank\product\enums\TermUnit.class
 com\target\ydbank\product\enums\ProductCategory.class
 com\target\ydbank\product\mapper\PrdProductVersionMapper.class
@@ -166,7 +178,9 @@ com\target\ydbank\product\feign\dto\RemoteFilePresignUploadDTO.class
 com\target\ydbank\product\support\DocDataScript.class
 com\target\ydbank\product\convert\AttachTypeConvert.class
 com\target\ydbank\product\support\ProductFieldSupport$1.class
+com\target\ydbank\product\dto\DocTemplateParamVO.class
 com\target\ydbank\product\support\ConfigProductApprovalGateway.class
+com\target\ydbank\product\support\DocTemplateLogicResolver.class
 com\target\ydbank\product\mapper\PrdCatalogMapper.class
 com\target\ydbank\product\convert\ProdTypeConvert.class
 com\target\ydbank\product\dto\AttachTypeAddDTO.class
@@ -174,6 +188,7 @@ com\target\ydbank\product\dto\CatalogVO.class
 com\target\ydbank\product\dto\DocTemplateContentVO.class
 com\target\ydbank\product\mapper\PrdProductChannelMapper.class
 com\target\ydbank\product\dto\ChangeInitiateDTO.class
+com\target\ydbank\product\dto\ProductFileCatalogVO.class
 com\target\ydbank\product\mapper\PrdAuditLogMapper.class
 com\target\ydbank\product\enums\ProductFileType.class
 com\target\ydbank\product\ProductApplication.class
@@ -196,9 +211,9 @@ com\target\ydbank\product\entity\PrdGenBatch.class
 com\target\ydbank\product\support\IssueCompletenessEngine$Violation.class
 com\target\ydbank\product\convert\ProductConvert.class
 com\target\ydbank\product\entity\PrdProductSaleOrg.class
+com\target\ydbank\product\enums\DocParamSource.class
 com\target\ydbank\product\support\ProductApprovalSynchronizer.class
 com\target\ydbank\product\support\script\ProductAttachmentListScript.class
-com\target\ydbank\product\support\DocTemplateRenderer$1.class
 com\target\ydbank\product\controller\FieldDefController.class
 com\target\ydbank\product\dto\SaleOrgVO.class
 com\target\ydbank\product\entity\PrdProductChannel.class

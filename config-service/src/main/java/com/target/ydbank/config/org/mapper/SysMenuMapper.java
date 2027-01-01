@@ -37,6 +37,21 @@ public interface SysMenuMapper extends BaseMapper<SysMenu> {
     List<SysMenuRowVO> selectMenusByRoleIds(@Param("roleIds") Collection<Long> roleIds);
 
     /**
+     * 查询全部启用且可见的菜单，不经过角色菜单关联。
+     * 超级管理员菜单树使用：全量由 {@code superAdmin} 标志给出，不依赖授权表。
+     */
+    @Select("""
+            SELECT m.id, m.parent_id, m.module_code, m.menu_code, m.menu_name, m.menu_type,
+                   m.route_path, m.component, m.icon, m.visible, m.build_status, m.sort_no
+              FROM sys_menu m
+             WHERE m.del_flag = 0
+               AND m.status = 'ENABLED'
+               AND m.visible = 1
+             ORDER BY m.sort_no, m.id
+            """)
+    List<SysMenuRowVO> selectAllEnabledMenus();
+
+    /**
      * 统计同编码菜单数，菜单编码全局唯一。
      *
      * @param excludeId 排除的菜单 ID，新增时传 0

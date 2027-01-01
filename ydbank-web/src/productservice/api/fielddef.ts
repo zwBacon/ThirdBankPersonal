@@ -6,8 +6,8 @@ import { productApi } from './client'
 
 /** 字段定义视图 */
 export interface FieldDefVO {
-  id: number
-  prodTypeId: number
+  id: string
+  prodTypeId: string
   defVersion: number
   fieldCode: string
   fieldName: string
@@ -31,7 +31,7 @@ export interface FieldDefVO {
 
 /** 字段定义查询条件 */
 export interface FieldDefQuery {
-  prodTypeId: number
+  prodTypeId: string
   defVersion?: number
   stage?: string
   status?: string
@@ -40,13 +40,14 @@ export interface FieldDefQuery {
 /** 字段定义版本清单项 */
 export interface FieldDefVersionVO {
   defVersion: number
-  fieldCount: number
+  /** 计数字段：后端 long 统一字符串化 */
+  fieldCount: string
   current: boolean
 }
 
 /** 字段定义版本快照 */
 export interface FieldDefSnapshotVO {
-  prodTypeId: number
+  prodTypeId: string
   prodTypeCode: string
   fieldVersion: number
   fields: FieldDefVO[]
@@ -56,10 +57,10 @@ export const fieldDefApi = {
   /** 字段定义清单：未指定版本时返回当前版本 */
   list: (query: FieldDefQuery) => productApi.get<FieldDefVO[]>('/field-def/list', query),
   /** 字段定义版本清单 */
-  versions: (prodTypeId: number) =>
+  versions: (prodTypeId: string) =>
     productApi.get<FieldDefVersionVO[]>('/field-def/versions', { prodTypeId }),
   /** 快照字段定义版本：产品创建时调用，fieldVersion 须随产品保存 */
-  snapshot: (prodTypeId: number) =>
+  snapshot: (prodTypeId: string) =>
     productApi.get<FieldDefSnapshotVO>('/field-def/snapshot', { prodTypeId }),
 }
 

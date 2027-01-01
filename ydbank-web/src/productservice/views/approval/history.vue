@@ -10,6 +10,7 @@ import {
 import StandardListPage from '@/common/templates/StandardListPage.vue'
 import {
   YdDialog,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTimeline,
@@ -118,7 +119,7 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<InstanceVO[]>([])
-const total = ref(0)
+const total = ref<string>('0')
 
 async function load() {
   loading.value = true
@@ -253,14 +254,12 @@ onMounted(async () => {
             </td>
             <td>{{ row.timeoutCount ?? '—' }}</td>
             <td class="yd-approval__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_APPROVAL_TASK_QUERY'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="trace"
+                text="审批轨迹"
                 @click="openTrace(row)"
-              >
-                审批轨迹
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

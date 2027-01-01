@@ -14,6 +14,10 @@ public class FlowAddDTO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** 目标模块编码：产品中心显式传 PRODUCT，仅当当前用户模块范围覆盖时采纳 */
+    @Size(max = 32, message = "模块编码长度不能超过 32")
+    private String moduleCode;
+
     /** 审批流名称 */
     @NotBlank(message = "审批流名称不能为空")
     @Size(max = 128, message = "审批流名称长度不能超过 128")

@@ -13,7 +13,7 @@ import { message } from '@/common/utils/message'
 const props = withDefaults(
   defineProps<{
     visible: boolean
-    roleId: number | null
+    roleId: string | null
     roleName?: string
   }>(),
   { roleName: '' },
@@ -24,22 +24,34 @@ const emit = defineEmits<{
   (e: 'saved'): void
 }>()
 
-/** 菜单树行：isModule 为真表示模块分组标题 */
-interface MenuRow {
+/** 菜单树行公共字段 */
+interface MenuRowBase {
   key: string
-  id: number
-  isModule: boolean
   label: string
   menuType: string
   depth: number
 }
 
+/** 模块分组标题行：仅用于分组展示，不是真实菜单，无 ID */
+interface ModuleRow extends MenuRowBase {
+  isModule: true
+  id: null
+}
+
+/** 真实菜单行 */
+interface MenuNodeRow extends MenuRowBase {
+  isModule: false
+  id: string
+}
+
+type MenuRow = ModuleRow | MenuNodeRow
+
 const loading = ref(false)
 const saving = ref(false)
 const menuRows = ref<MenuRow[]>([])
-const parentOf = ref<Map<number, number | null>>(new Map())
+const parentOf = ref<Map<string, string | null>>(new Map())
 const permissionGroups = ref<SysPermissionGroup[]>([])
-const selectedMenuIds = ref<number[]>([])
+const selectedMenuIds = ref<string[]>([])
 const permissionCodes = ref<SelectValue[]>([])
 const moduleCodes = ref<SelectValue[]>([])
 
@@ -57,20 +69,20 @@ function reset() {
 async function loadMenus() {
   const trees = await Promise.all(MODULE_CODES.map((code) => menuApi.tree({ moduleCode: code })))
   const rows: MenuRow[] = []
-  const parents = new Map<number, number | null>()
+  const parents = new Map<string, string | null>()
 
   trees.forEach((tree, index) => {
     if (tree.length === 0) return
     const moduleCode = MODULE_CODES[index]
     rows.push({
       key: `module-${moduleCode}`,
-      id: -1,
+      id: null,
       isModule: true,
       label: moduleName(moduleCode),
       menuType: 'MODULE',
       depth: 0,
     })
-    const walk = (nodes: SysMenuVO[], depth: number, parentId: number | null) => {
+    const walk = (nodes: SysMenuVO[], depth: number, parentId: string | null) => {
       nodes
         .filter((node) => node.menuType !== 'BUTTON')
         .forEach((node) => {
@@ -113,7 +125,7 @@ async function load() {
 }
 
 /** 勾选页面：子页面自动补齐上级菜单，保证菜单树可渲染 */
-function toggleMenu(id: number) {
+function toggleMenu(id: string) {
   const current = new Set(selectedMenuIds.value)
   if (current.has(id)) {
     current.delete(id)

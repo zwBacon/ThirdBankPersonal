@@ -12,7 +12,7 @@ import type { FormRules } from '@/common/templates/types'
 import {
   YdConfirmDialog,
   YdDialog,
-  YdNumberInput,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTextarea,
@@ -108,8 +108,9 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<TaskVO[]>([])
-const total = ref(0)
-const pendingCount = ref(0)
+const total = ref<string>('0')
+/** 待审批数量：后端 long 统一字符串化 */
+const pendingCount = ref<string>('0')
 
 async function load() {
   loading.value = true
@@ -214,7 +215,8 @@ const transferTask = ref<TaskVO | null>(null)
 const transferSubmitting = ref(false)
 const transferFormRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 const transferForm = reactive({
-  targetUserId: null as number | null,
+  /** 目标用户为雪花 ID，以文本录入并按字符串传递 */
+  targetUserId: null as string | null,
   opinion: '',
 })
 
@@ -233,13 +235,14 @@ function openTransfer(row: TaskVO) {
 
 async function handleTransferSubmit() {
   const result = transferFormRef.value?.validate({ targetUserId: transferForm.targetUserId })
-  if (!result?.valid || !transferTask.value || transferForm.targetUserId === null) return
+  const targetUserId = transferForm.targetUserId
+  if (!result?.valid || !transferTask.value || !targetUserId) return
 
   transferSubmitting.value = true
   try {
     await approvalTaskApi.transfer(
       transferTask.value.id,
-      transferForm.targetUserId,
+      targetUserId,
       transferForm.opinion || undefined,
     )
     message.success('任务已转办')
@@ -264,7 +267,7 @@ const historyItems = computed<TimelineItem[]>(() =>
   })),
 )
 
-async function reloadDetail(instanceId: number) {
+async function reloadDetail(instanceId: string) {
   detail.value = await approvalTaskApi.instance(instanceId)
 }
 
@@ -282,7 +285,7 @@ async function openDetail(row: TaskVO) {
 /* ==================== 终止流程 ==================== */
 const confirmVisible = ref(false)
 const confirming = ref(false)
-let terminateInstanceId: number | null = null
+let terminateInstanceId: string | null = null
 
 function askTerminate() {
   if (!detail.value) return
@@ -330,7 +333,7 @@ onMounted(refreshAll)
     </template>
 
     <template #actions>
-      <YdTag v-if="pendingCount > 0" :text="`待我审批 ${pendingCount}`" type="danger" round />
+      <YdTag v-if="Number(pendingCount) > 0" :text="`待我审批 ${pendingCount}`" type="danger" round />
     </template>
 
     <template #table>
@@ -365,47 +368,38 @@ onMounted(refreshAll)
             <td>{{ formatDateTime(row.deadline) }}</td>
             <td>{{ row.stayMinutes ?? '—' }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_APPROVAL_TASK_QUERY'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="view"
+                text="审批详情"
                 @click="openDetail(row)"
-              >
-                详情
-              </button>
+              />
               <template v-if="row.status === 'PENDING'">
-                <button
+                <YdIconButton
                   v-permission="'CONFIG_PLATFORM_APPROVAL_TASK_APPROVE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="approve"
+                  text="通过"
                   @click="openAction(row, 'approve')"
-                >
-                  通过
-                </button>
-                <button
+                />
+                <YdIconButton
                   v-permission="'CONFIG_PLATFORM_APPROVAL_TASK_APPROVE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="reject"
+                  type="danger"
+                  text="拒绝"
                   @click="openAction(row, 'reject')"
-                >
-                  拒绝
-                </button>
-                <button
+                />
+                <YdIconButton
                   v-permission="'CONFIG_PLATFORM_APPROVAL_TASK_APPROVE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="return"
+                  text="退回"
                   @click="openAction(row, 'return')"
-                >
-                  退回
-                </button>
-                <button
+                />
+                <YdIconButton
                   v-permission="'CONFIG_PLATFORM_APPROVAL_TASK_TRANSFER'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="transfer"
+                  text="转办"
                   @click="openTransfer(row)"
-                >
-                  转办
-                </button>
+                />
               </template>
             </td>
           </tr>
@@ -469,7 +463,7 @@ onMounted(refreshAll)
           </p>
           <label class="yd-field">
             <span class="yd-field__label">目标用户 ID<span class="yd-field__required">*</span></span>
-            <YdNumberInput v-model="transferForm.targetUserId" :min="1" placeholder="填写接收转办的 userId" />
+            <input v-model="transferForm.targetUserId" class="yd-control" placeholder="填写接收转办的 userId" />
           </label>
           <label class="yd-field">
             <span class="yd-field__label">转办说明</span>

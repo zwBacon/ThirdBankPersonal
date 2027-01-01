@@ -149,8 +149,37 @@
 - [待确认] 固定三节点名称以说明书与 DDL 注释为准取「初审/复审/终审」（节点编号 INIT_APPROVE_1 / INIT_APPROVE_2 / INIT_FINAL）。
 - [待确认] 紧急程度表中「流程总时限」「单节点时限」两列的阈值含义说明书未明确，当前按「流程总时限 = 实例 deadline、单节点时限 = 任务 deadline」执行，未定义提醒阈值。
 - [待确认] 节点超时策略默认值 `REMIND_BACK` 不在 DDL 注释所列策略（REMIND / ESCALATE / BACK_SUBMITTER / TERMINATE）内，当前按「提醒并保持任务待审批」执行。
-- [待确认] 退回策略 `SPECIFIED_NODE` 需要目标节点字段，当前表结构未定义，暂按退回上一节点处理；首节点退回时实例置 `PENDING_SUBMIT` 回提交人。
+- [待确认] 退回策略以 V7 的 `back_target_node_code` 承接 `SPECIFIED_NODE`（2026-12-31 起），首节点无上一节点只能为终止流程，不再「首节点退回回提交人」。
 - [待确认] 终止流程时任务表无「已终止」状态，在途任务统一置 `RETURNED` 关闭；如需独立状态须新增字典值。
+
+## 文档模板管理按真实业务流重做（2026-12-31）
+
+- 业务流口径：上传文档模板 → 系统自动识别正文占位符 → 配置取数逻辑与必需入参 → 系统解析取数逻辑结果字段 → 建立「结果字段 → 占位符」映射 → 启用。三条规则落地：①取数逻辑入参为生成时必需参数，缺参生成失败并告知入参编码；②占位符未全部覆盖的模板不可启用，生成同样失败；③页面配置的取数逻辑只是默认取值逻辑，开发人员可用代码覆盖，覆盖后以代码逻辑为准。
+- 数据库（product-service，`V8__redesign_doc_template_logic.sql`，未改动已执行脚本）
+  - 删除 `prd_doc_template.script_params`（自由输入的参数 JSON 属不合理字段）、`prd_doc_placeholder.source_type` 与 `default_value`（占位符只需「结果字段 → 占位符」）。
+  - 新增 `prd_doc_template_param`：`param_code` / `value_source`(PRODUCT_FIELD|CONSTANT) / `field_code` / `const_value` / `sort_no`，唯一索引 (template_id, param_code) WHERE del_flag = 0。
+- 后端（product-service）
+  - 实体/Mapper：新增 `PrdDocTemplateParam`、`PrdDocTemplateParamMapper`（清单查询 + 整体替换失效）；`PrdDocPlaceholderMapper` 新增 `countByTemplate`、`resetMappingByTemplate`；删除 `PlaceholderSourceType`，新增枚举 `DocParamSource`。
+  - 契约：`PUT /product/doc-template/{templateId}/logic`（`DocTemplateLogicDTO`：脚本编码 + 必需入参绑定）配置取数逻辑；`PUT /{templateId}/placeholders` 只接收 `placeholderCode` 与 `fieldCode`；`GET /scripts?prodTypeId=` 返回按产品类型解析的结果字段；上传契约去掉取数脚本与脚本参数（先上传、再配置逻辑）；修改契约支持替换模板文件并重新识别占位符。VO 返回 `requiredParams`、`resultFields`、`logicOverridden`、`placeholderCount`、`unmappedCount`，预览/下载返回 `unresolvedPlaceholders`。
+  - 取数逻辑解析：`DocTemplateLogic`（脚本 + 入参绑定 + 是否覆盖）、`DocTemplateLogicResolver`。覆盖扩展点为 `DocTemplateLogicOverride`：实现该接口的 Spring Bean 按模板编码注册，启动即校验脚本已注册与入参覆盖齐全，解析时优先于页面配置并记日志；覆盖后的执行仍走 `DocScriptExecutor`（R-029、R-030 不变）。
+  - 结果字段解析：`DocDataScript#resolveOutputFields(prodTypeId)`，`ProductIssueElementScript` 按产品类型最新版本字段定义动态解析；`ProductBaseInfoScript` 输出字段与 `ProductFieldSupport.collectBaseValues` 键对齐（原 `prodStatus`/`valueDate`/`maturityDate` 实际不返回，属映射后必然取不到值的缺陷，一并修正）。
+  - 生成期校验：`DocTemplateRenderer` 先按绑定取必需入参，缺参抛 40055 并列出入参编码；取数后校验正文占位符全部映射且脚本返回对应字段，否则抛 40056 并列出占位符；替换改为单次扫描填充，避免取值中的 `${}` 被二次替换。`ProductAttachmentGenerateWorker` 无需改动，失败原因原样写入生成明细 `fail_reason`。
+  - 启用校验：脚本已注册 → 必需入参已配置完整 → 正文占位符全部映射且结果字段属于当前取数逻辑，任一不满足即拒绝启用（40032 / 40055 / 40031）。脚本或产品类型变更导致结果字段变化时，脚本变更自动重置映射。
+  - iam-core `ErrorCode` 新增 40055~40057：缺少必需入参、占位符未覆盖/脚本未返回对应字段、结果字段不属于取数逻辑输出。
+- 前端（ydbank-web）
+  - `productservice/views/config/doc-template.vue` 重做：列表列为模板/类型/产品类型/取数逻辑（含「代码覆盖」标记）/占位符映射进度/状态/更新时间，操作列全部改为纯图标按钮 + `YdTooltip` 文字提示（配置取数逻辑、占位符映射、修改、启停、预览、下载、删除）。
+  - 上传/修改弹窗：去掉手工填写「模板正文」与自由输入「脚本参数」；可生成模板选择 `.txt/.md` 文件后由页面解析正文并即时展示识别到的占位符，固定文件模板只登记文件；修改时可替换模板文件并重新识别占位符。
+  - 「取数逻辑配置」弹窗：只能选已注册脚本（下拉未选中显示灰色提示文案），自动带出该逻辑的必需入参并逐项配置取值方式（产品字段 / 固定值），右侧展示系统解析出的结果字段；「结果字段与占位符映射」弹窗：每个占位符从结果字段下拉中选择，未映射项实时提示，全部覆盖后方可启用。
+  - 预览改为从产品台账选择真实产品（原来手填产品 ID），未选择产品时返回原始正文并列出占位符。
+  - `api/doctemplate.ts` 契约同步；`constant/product.ts` 用 `DOC_PARAM_SOURCE_OPTIONS` 取代 `PLACEHOLDER_SOURCE_OPTIONS`。
+- 验证
+  - `mvn -o -pl product-service -am test`：129 例通过，其中 `DocTemplateServiceImplTest`（15 例：占位符识别、入参校验、脚本变更重置映射、结果字段校验、启用三条约束、引用保护、替换模板重扫、详情与预览）与新增 `DocTemplateRendererTest`（5 例：缺参、取值为空、占位符未覆盖、正常渲染、代码覆盖生效）。
+  - `mvn -o -q -DskipTests compile` 全工程通过；`ydbank-web` `npm run type-check` 通过。
+- [待确认] 说明书未定义取数逻辑入参的取值方式，当前按「产品字段（含 `productId` 生成上下文）/ 固定值」实现；若需支持「生成时由调用方直接传入任意参数」需补充契约。
+- [待确认] 模板正文解析方式：可生成模板当前要求文本文件（`.txt/.md`）并由前台读取正文随上传提交，后端未引入 doc/docx/pdf 解析；如需支持二进制模板需在后端补充解析组件。
+- [待确认] 存量模板数据未做回填：V8 删除 `script_params` 后，历史模板需在页面重新配置取数逻辑与必需入参（当前初始化数据中没有文档模板种子数据）。
+- [待确认] 代码覆盖的扩展点取模板编码为键，覆盖逻辑的脚本仍须为已注册脚本（R-029、R-030 治理不变）；若需允许完全自定义取数实现需另行确认治理边界。
+
 - [待确认] 无可用模板时「通知系统管理员」缺少通知渠道（站内信/邮件未定义），当前写审批历史由台账手动提交承接。
 - [待确认] 按岗位解析命中多名在岗人员时当前只取首个用户建单，说明书未定义会签/或签规则。
 - [待确认] 超时统计「扣除请假日与非工作日」中请假日无数据来源，当前口径为审批超时退回任务数，未扣请假。
@@ -300,11 +329,61 @@
 - product-service 产品配置接口（网关 `/product/**` 路由，不裁剪前缀）：`/product/type`（`POST`、`PUT /{prodTypeId}`、`POST /{prodTypeId}/enable|disable`、`GET /{prodTypeId}`、`GET`）、`/product/field-def`（`POST`、`PUT /{fieldId}`、`POST /{fieldId}/enable|disable`、`GET /list`、`GET /versions`、`GET /snapshot`）、`/product/attach-type`（`POST`、`PUT /{attachTypeId}`、`POST /{attachTypeId}/enable|disable`、`GET /list`、`GET /{attachTypeId}`）；写操作统一经请求头 `Idempotent-Key` 携带幂等键。字段定义快照返回 `prodTypeId`、`prodTypeCode`、`fieldVersion`、`fields`，产品创建须原样固化版本号（R-024）。
 - product-service 目录与台账接口：`/product/catalog`（`POST`、`PUT /{catalogId}`、`POST /{catalogId}/enable|disable`、`GET /{catalogId}`、`GET /tree`）、`/product/ledger`（`POST /draft`、`PUT /{productId}/draft`、`DELETE /{productId}`、`POST /{productId}/submit`、`POST /{productId}/manual-submit`、`GET /{productId}`、`GET`、`GET /export`）；写操作统一经 `Idempotent-Key`。台账返回 `actions` 动作清单（`EDIT/ISSUE_FILL/FILE_MANAGE/SUBMIT_APPROVAL/SHELF/UNSHELF/CHANGE`）与最近审批实例信息。
 - product-service 发行信息接口：`/product/issue`（`GET /{productId}`、`PUT /{productId}`、`GET /{productId}/completeness`、`POST /{productId}/attachments/generate`、`POST /{productId}/attachments/generate-all`、`POST /{productId}/attachments/upload`、`GET /{productId}/batches/{batchId}`、`POST /{productId}/batches/{batchId}/retry`、`POST /{productId}/submit`）；写操作统一经 `Idempotent-Key`；一键生成与续生成返回批次对象（`id`、`batchNo`、`status`、计数），页面按批次轮询。
-- product-service 文档模板与产品文件接口：`/product/doc-template`（`POST`、`PUT /{templateId}`、`PUT /{templateId}/placeholders`、`POST /{templateId}/enable|disable`、`DELETE /{templateId}`、`GET`、`GET /scripts`、`GET /{templateId}`、`GET /{templateId}/preview`、`GET /{templateId}/download`）、`/product/file`（`GET`、`POST /{productId}/attachments/generate`、`POST /{productId}/attachments/generate-all`、`POST /{productId}/upload`、`GET /{productId}/batches/{batchId}`、`POST /{productId}/batches/{batchId}/retry`、`DELETE /{productId}/{fileRecordId}`、`POST /{productId}/{fileRecordId}/regenerate`、`GET /{productId}/{fileRecordId}/preview|download`）；写操作统一经 `Idempotent-Key`。
+- product-service 文档模板与产品文件接口：`/product/doc-template`（`POST`、`PUT /{templateId}`、`PUT /{templateId}/placeholders`、`POST /{templateId}/enable|disable`、`DELETE /{templateId}`、`GET`、`GET /scripts`、`GET /{templateId}`、`GET /{templateId}/preview`、`GET /{templateId}/download`）、`/product/file`（`GET`、`GET /{productId}/catalog`、`POST /{productId}/attachments/generate`、`POST /{productId}/attachments/generate-all`、`POST /{productId}/upload`、`GET /{productId}/batches/{batchId}`、`POST /{productId}/batches/{batchId}/retry`、`DELETE /{productId}/{fileRecordId}`、`POST /{productId}/{fileRecordId}/regenerate`、`GET /{productId}/{fileRecordId}/preview|download`）；写操作统一经 `Idempotent-Key`。
 - 配置中心文件契约（`/config/internal/file`）产品侧新增使用 `GET /{fileId}/presign-download`：产品文件预览与下载返回预签名地址，服务间不传输文件内容（R-031）。
 - 配置中心审批契约（`/config/internal/approval`）扩展：`GET /flows/enabled?moduleCode&bizType` 返回是否存在启用模板；`POST /instances/{instanceId}/manual-submit` 执行台账手动提交；原有 `POST /submit`、`GET /instances/by-biz`、`GET /tasks/pending-count` 不变。产品申报业务类型固定 `bizType=PRODUCT_DECLARE`、`bizId=产品 ID`；发行审批业务类型固定 `bizType=PRODUCT_ISSUE`；产品变更业务类型固定 `bizType=PRODUCT_CHANGE`、`bizId=变更版本 ID`。
 - product-service 上下架、可售视图、变更与看板接口：`/product/shelf`（`POST /{productId}/shelf|unshelf`、`GET /{productId}/status|records|plans|channels|sale-orgs`、`POST /{productId}/plans`、`POST /plans/{planId}/cancel`、`POST /plans/execute`、`PUT /{productId}/channels`、`POST /{productId}/channels/publish|offline`、`PUT /{productId}/sale-orgs`）、`/product/sale`（`GET`、`GET /{productId}`）、`/product/change`（`POST /{productId}`、`PUT /{versionId}/items`、`GET /{versionId}/compare|impact`、`POST /{versionId}/submit`、`GET`、`GET /{versionId}`）、`/product/dashboard`（`GET /board`）；写操作统一经 `Idempotent-Key`。
 - 产品可售只读契约（`/product/internal/sale`）：`GET ?channelCode=&orgCode=` 返回 `List<SaleProductDTO>`、`GET /{productId}` 返回 `SaleProductDTO`（iam-core `contract.dto`），仅供服务间消费，禁止经网关对外开放。
+
+- 产品中心字典全局化与申报字段补齐（2026-12-31）
+  - config-service `db/migration/config/V5__init_product_global_dict.sql`：在 CONFIG 模块补齐 39 类产品中心全局字典（币种、期限单位/规则、利率方案/类型/调整周期、计息方式/规则/基准、结息方式/周期/入账、提前支取规则、支取方式与手续费规则、自动转存、募集属性、产品性质、风险等级、客户类型、产品标签、销售对象/区域/渠道、募集方式、浮动方式、费用收取方式、到账时间、开放日规则、信息披露等）及 130 余项字典项，`global_flag=1`，业务模块只读引用。
+  - product-service `db/migration/product/V6__declare_field_dict_and_complete.sql`：发布字段定义版本 2（`prd_type.field_version` 条件推进至 2，版本 1 原样保留供已创建产品快照）：申报阶段 54 项（≥50）、发行阶段 24 项；币种、期限单位、计息方式、风险等级、募集属性等可枚举要素改为 `DICT` 并绑定全局字典编码；产品名称、产品代码、产品类型、所属目录不再作为步骤条字段，由页面顶部固定输入区承载。
+  - 前端新建产品页 `views/create/new.vue`：顶部固定区仅保留产品类型、产品代码、产品名称、所属目录，移除重复的币种与备注；新增 `FIXED_FIELD_CODES` 统一过滤步骤条字段，兼容版本 1 旧草稿快照，保证同一字段在页面中仅出现一次。
+  - 前端发行信息补充页 `views/config/issue-info.vue`：`DICT` 字段渲染下拉并按字典类型加载选项，仅展示启用字典项（R-020）。
+  - config-service 字典单测补充「业务模块读取全局字典：显式旁路查询并恢复模块上下文」，`PlatformDictServiceImplTest` 11 项全部通过。
+
+- [待确认] 产品中心字典下拉复用 CONFIG 字典查询接口（`/config/platform/dict/items`），后端跨模块读取走 `DataScopeInterceptor.callBypassed` 并标记只读（R-021）；产品角色须被授予 `CONFIG_PLATFORM_DICT_ITEM_QUERY` 方能取得选项，若后续要求产品侧独立只读契约，需补充 Feign 内部接口。
+- [待确认] 字段定义版本 2 以「显式发布整版新增」方式落地，未回改版本 1；历史草稿仍按版本 1 快照渲染，页面通过固定字段过滤消除重复录入。
+
+- 审批流配置样例组织与人员补齐（2026-12-31）
+  - config-service `db/migration/config/V6__init_approval_org_staff.sql`：在 CONFIG 模块「云盾银行总行（2001）」下新增产品管理部、风险管理部、运营管理部（部门 ID 2102~2104）。
+  - 岗位必须绑定岗位角色（8.3），故同步新增 5 个业务角色（2203~2207：产品经理、部门经理、风控审查、风控经理、运营经理）、5 个岗位（2303~2307：产品经理岗、部门经理岗、风控审查岗、风控经理岗、运营经理岗）与 5 个业务用户（2403~2407：张伟、李娜、王强、赵敏、陈晨），用户四要素齐全。
+  - 样例用户口令沿用内置初始口令 `Ydbank@123456`（BCrypt），`first_login_flag = 0`（非首登）、`status = 'ENABLED'`、`approval_enabled = 1`，保证审批节点「按岗位解析」经 `SysUserMapper.selectApproverByPosition` 可命中审批人。
+  - 沿用 V4 固定小整数 ID 段（部门 21xx、角色 22xx、岗位 23xx、用户 24xx），未改动既有角色与权限分配逻辑。
+  - 验证：以 psql 在事务内执行脚本后 ROLLBACK，校验写入 3 部门 / 5 角色 / 5 岗位 / 5 用户，SQL 无错、唯一索引与列类型无冲突。
+- [待确认] 新增 5 个样例业务角色未授予任何菜单、权限码与模块范围，样例用户可作为审批人被取数，但登录后无可访问页面；如需其实际登录处理审批任务，须在角色管理页面授予 PRODUCT 审批中心菜单与 `CONFIG_PLATFORM_APPROVAL_*` 权限码（权限资源由启动扫描注册，初始化脚本无法预置关联）。
+- [已解决] 审批节点编排页四级联动选项接口已补齐：`GET /config/org/option/orgs|depts|positions|users`（只读、仅启用数据），权限复用 `CONFIG_PLATFORM_APPROVAL_FLOW_QUERY`。
+
+- 审批流模板页面重构与模块归属修复（2026-12-31）
+  - 模块归属：`FlowAddDTO`、`FlowUpdateDTO`、`FlowNodeSaveDTO` 新增 `moduleCode`，详情/启停/复制/删除接口新增 `moduleCode` 查询参数；产品中心前端固定携带 `moduleCode=PRODUCT`，后端优先采用显式值并在目标模块上下文中执行读写。
+  - 安全约束：`ModuleScope.resolve` 仅当用户 `moduleScopes` 覆盖目标模块（或超级管理员）时采纳显式值；否则回退到网关签发的 `X-Module-Code` 并以 WARN 级结构化日志记录审计（userId、requestedModuleCode、gatewayModuleCode、traceId）。`RequestContextFilter` 新增解析网关签发的 `X-Module-Scopes`。
+  - 仅保留指定人模式：`NodeResolverType` 删除 `POSITION`，节点请求 `resolverType` 只接受 `SPECIFIED`，引擎审批人解析仅按指定用户执行；审批人与代理人均通过四级联动选择。
+  - 退回指定节点与代理人层级：`plt_approval_node` 新增 `back_target_node_code` 及 `delegate_org_id/delegate_dept_id/delegate_position_id`（Flyway `V7__add_approval_node_back_target.sql`），节点实体/DTO/VO/快照同步补齐；`ApprovalEngineServiceImpl.returnBack` 按目标节点编号跳转并校验目标必须是当前节点之前的节点；代理人四级联动层级随节点持久化，保证编辑回显完整路径。
+  - 只读选项接口：新增 `OrgOptionController`（`/config/org/option/**`），按层级返回启用的机构、部门、岗位、用户选项及完整路径，供四级联动与抄送人下拉取数。
+  - 前端：`configservice/api/org.ts` 新增 `orgOptionApi`；新增 `UserCascadeSelect` 四级联动组件（实时回显完整路径、代理人下拉排除审批人）；审批流模板页按 UI/UX 重构为「基本信息 + 流程节点卡片」结构，固定三节点可删、至少保留一个，自定义节点仅追加在终审后，保存前全局校验审批人/代理人/退回目标节点，保存后默认启用。
+  - 验证：`mvn -pl config-service -am test` 通过，`ydbank-web` `vue-tsc --noEmit` 与 `vite build` 通过。
+- [待确认] `OrgOptionController` 复用 `CONFIG_PLATFORM_APPROVAL_FLOW_QUERY` 权限码以减少新增授权；如后续需区分「选项只读」与「模板查询」权限，应拆分为独立权限码并在角色管理重新授权。
+
+- 文档模板管理增删改入口打通（2026-12-31）
+  - 定位：菜单 `PRODUCT_CONFIG_DOC_TEMPLATE`（`sys_menu` 3110，ENABLED）、前端页面 `productservice/views/config/doc-template.vue`（上传/修改/删除/映射/启停/预览/下载均已实现）与后端 `DocTemplateController`（含引用保护删除）均已存在；缺的一环是**权限资源**——`sys_permission` 只由 config-service 启动扫描自身 `@Permission` 登记，product-service 的权限码（含 `PRODUCT_DOC_TEMPLATE_*`）从未入库，导致前端 `v-permission` 隐藏上传/修改/删除入口、角色授权界面也无法勾选这些权限码。
+  - iam-core 新增权限定义契约对象 `PermissionDefinitionDTO`（权限码、名称、类型、所属页面编码）。
+  - config-service 新增内部契约 `ConfigPermissionFeignApi`（`POST /config/internal/permission/register`）与实现 `ConfigPermissionInternalController`；`PermissionScanner` 抽出 `registerDefinitions` 复用登记逻辑，只补缺失权限码，不覆盖已登记名称与分组（R-012）。
+  - product-service 新增 `PermissionScanRunner`（`ApplicationRunner` 扫描本服务 `@Permission` 并提交配置中心登记）与 `ConfigPermissionFeignClient`；配置中心暂不可用时只记录错误、不阻断启动，重启服务可补齐。
+  - 验证：`PermissionScannerTest` 6 项全部通过（新增 2 项：外部注册只补缺失且重复权限码只登记一次、空清单不写库）；iam-core / config-service / product-service `compile` 通过。
+- [待确认] 权限资源注册依赖 product-service 启动时配置中心已可用，说明书未规定服务启动顺序，当前按「注册失败仅告警、重启补齐」处理；如需强一致应由部署编排保证配置中心先启动。
+
+- 产品代码系统生成与产品文件管理页重做（2026-12-31）
+  - 需求A（产品代码系统生成）：product-service 新增 Flyway `V7__create_product_code_seq.sql`（`prd_code_seq` 取号表，取号键 = 产品类型缩写 + yyyyMMdd，唯一索引 `uk_prd_code_seq_key`，审计字段与逻辑删除齐全）；新增 `PrdCodeSeqMapper`（`INSERT ... ON CONFLICT ... RETURNING seq_no` 原子取号）与 `ProductCodeGenerator`（独立事务提交取号，规则 `PD + 类型缩写 + yyyyMMdd + 4 位流水`，如 `PDCD202612310001`，类型缩写取类型编码各段首字母）。
+  - 创建草稿改由系统取号：`ProductSaveDTO` 移除 `prodCode`（前端不再提交），`ProductFieldSupport.applyBaseValues` 不再以字段值回写 `prod_code`，`ProductServiceImpl#doCreateDraft` 取号并在历史手工编码占用同号时重取（最多 5 次）；草稿删除仍不释放已取流水（R-023）。
+  - `PrdProductMapper` 移除仅供草稿改码的 `countByProdCodeExcluding`，保留含逻辑删除记录的 `countByProdCode` 供取号查重。
+  - 前端新建产品页 `views/create/new.vue`：产品代码改为只读展示（未保存时提示「保存草稿后由系统生成」），保存草稿后回显服务端生成的代码；`ProductSave` 契约同步移除 `prodCode`。
+  - 需求B（产品文件管理重做）：新增 `GET /product/file/{productId}/catalog`（权限复用 `PRODUCT_FILE_LIST`），返回 `ProductFileCatalogVO`：产品信息 + `items`（申报审批单、发行审批单两行 + 产品类型附件清单逐行），每行含 `status`（`NOT_GENERATED`/`GENERATED`/`UPLOADED`）、`versionNo`/`versionCount`、`refFlag`、当前版本 `fileRecordId`/`fileId`/`updateTime`，以及服务端判定的 `canGenerate`/`canUpload`/`canPreview`/`canDownload`/`canRegenerate`/`canDelete` 与 `blockedReason`。
+  - 约束保持：附件生成/上传/重新生成仍受 R-026 门禁（`blockedReason` 给出原因），同名文件仍按 R-032 递增版本（`ProductFileRegistry` 未改），被审批引用（`refFlag=1`）不可删除；清单只读取当前版本登记记录，历史版本经既有分页接口按 `fileCode` 查询。
+  - 前端 `views/config/file.vue` 重做：页面主体为文件清单（审批单与各类附件一行一个文件，未生成行同样展示），操作列全部改为纯图标按钮并配 `YdTooltip` 文字提示（生成、上传、预览、下载、重新生成、版本记录、删除），上传弹窗按行预置附件编码；一键生成全部附件、批次查询、刷新收敛到工具栏图标；批次明细弹窗与 2 秒轮询、续生成沿用原实现；新增「版本记录」弹窗复用既有文件分页接口。
+  - 端到端链路 8 的「只读契约产品代码」断言改为与产品详情比对（产品代码不再由测例指定），其余链路的 `prodCode` 请求字段被服务端忽略。
+  - 验证：`mvn -pl product-service -am test` 通过（119 项，含新增 `ProductServiceImplTest#createDraftShouldAllocateUnusedProdCode` 与 `ProductFileServiceImplTest#catalogShould*` 3 项）；`ydbank-web` `vue-tsc --noEmit` 与 `vite build` 通过。
+- [待确认] R-023 原文为「产品代码草稿态可改」，本次按需求 A 改为「系统生成、用户只读」：代码自草稿创建即确定且不再允许修改，唯一性、提交后锁定、删除不释放三条约束保持不变；若仍需草稿期换号，应由系统提供「重新取号」动作并明确其对已生成审批单文件的影响。
+- [待确认] 文件清单中的「发行审批单」行在产品未进入发行阶段时同样展示为未生成；说明书 11.7 未明确审批单行的展示口径，如需仅在对应阶段出现，可在 `ProductFileServiceImpl#catalog` 按产品状态过滤。
 
 ## 待解决问题
 
@@ -385,3 +464,118 @@
 - [待确认] 审批流模板经 `/config/**` 创建时归属模块为 `CONFIG`，产品中心 `hasEnabledFlow(PRODUCT, …)` 无法命中，导致链路 4~9 的审批实例无法生成；需网关按来源模块下发 `X-Module-Code` 或契约补充 `moduleCode`。
 - [待确认] 超时扫描仅有 `@Scheduled` 入口，端到端用例需运维/调度侧提供触发地址（`E2E_TIMEOUT_TRIGGER_URL`）才能验证 R-018。
 
+## 审批流节点退回策略只呈现合法选项（2026-12-31）
+
+- 口径：节点退回策略按节点位置收敛——首节点没有上一节点，「退回上一节点」「退回指定节点」均无目标可退，只保留「终止流程」；其余节点三选一，且「退回指定节点」必须落在其之前的节点。未新增结构变更，沿用 V7 的 `back_target_node_code`，Flyway 仍为 config-service V7（无新脚本）。
+- 后端（config-service）
+  - `ApprovalFlowServiceImpl#validateApproverAndBackTarget`：首节点退回策略非 `TERMINATE` 一律以 31022 拒绝保存；非首节点 `SPECIFIED_NODE` 仍校验目标必填且必须排在当前节点之前。
+  - `ApprovalFlowServiceImpl#createFlow`：新增模板自动生成的固定三节点中，初审（首节点）默认 `TERMINATE`，复审/终审维持 `PREV_NODE`。
+  - `ApprovalEngineServiceImpl#returnBack`：先解析退回策略与目标节点、再落状态，非法退回不产生任何状态变更（事务内统一回滚）；`parseBackStrategy` 对空值与非法值直接返回 31022，不再静默按「退回上一节点」处理；`resolveBackTarget` 对首节点退回、当前节点不在快照、指定目标不存在/非前序分别返回 31022 / 31019 明确错误；删除原「首节点退回 → 实例置 `PENDING_SUBMIT` 回提交人」的静默降级分支。
+  - 模块内既有 CLI/接口调用方（`POST /config/platform/approval/task/{taskId}/return`）无需改动，错误经 `Result.msg` 原样下发给页面。
+- 前端（ydbank-web）
+  - `productservice/views/approval/flow.vue`：退回策略选项按节点下标过滤，首节点只呈现「终止流程」并给出卡片提示；新增模板首节点默认 `TERMINATE`；删除节点后新的首节点退回策略回落为「终止流程」并清空退回目标；保存前校验首节点策略、以及「退回目标节点必须是其之前的节点」。
+  - `common/api/http.ts` 已统一透出后端 `msg`，非法退回（如 31022）在待审批任务页直接提示明确原因。
+- 验证
+  - `ApprovalFlowServiceImplTest` 新增 2 例（首节点 `PREV_NODE` 拒绝保存、首节点 `TERMINATE` 可保存），并在新增模板用例断言首节点默认 `TERMINATE`；`ApprovalEngineServiceImplTest` 新增 4 例（首节点退回被拒且任务状态不变、非首节点退回上一节点、指定目标为自身被拒、退回策略非法被拒）；`mvn -o -pl config-service -am test -Dtest=ApprovalFlowServiceImplTest,ApprovalEngineServiceImplTest` 28 例通过。
+  - `ydbank-web` `npm run type-check`（`vue-tsc --noEmit`）通过；e2e 夹具 `E2eSupport#createEnabledFlow` 与 `A04ApprovalFlowConfigE2eTest#saveNodes` 首节点同步改为 `TERMINATE`，`mvn -o -pl e2e-tests test-compile` 通过。
+- [待确认] 存量数据：本次只做「保存校验 + 运行期拒绝」，未新增 Flyway 数据脚本归一历史数据。已有模板若首节点为 `PREV_NODE`，编辑保存时必须改为终止流程；在途实例（节点快照按 R-016 固化）首节点执行退回会返回 31022，可改走「拒绝」。是否需要新增 V8 数据脚本统一归一，待确认。
+
+## 产品发行信息补充页面重做（2026-12-31）
+
+- 口径：发行阶段字段按《产品中心》11.5 的十个分组整体重设，字段总量 119 项（必填 36 项），全部由产品类型字段定义驱动，页面不写死字段；完整性判定、附件门禁与提交门禁共用同一套字段定义（R-025、R-026、R-028）；未改动并行任务范围内的 `DocTemplateController`、`DocTemplateServiceImpl`、`DocScriptExecutor`、`doc-template.vue`。
+- 数据库
+  - config-service `db/migration/config/V8__init_product_issue_global_dict.sql`：新增 34 类产品发行阶段全局字典（是否标志、募集失败退款时限、募集期利息处理、认购单位、超额募集处理、利率调整生效方式、费率类型、费用收取时点、费用减免规则、计息天数规则、闰年处理规则、结息日遇非工作日处理、利息入账账户类型、利息精度与舍入规则、计提频率、赎回费用规则、开放时间段、机构额度分配方式、总额度控制方式、额度耗尽处理、客户准入类型、合格投资者要求、年龄限制、可售机构范围、渠道启用顺序、风险揭示方式、投资者适当性匹配规则、回访要求、信息披露频率、资金清算方式、对账频率、差错处理方式、转存规则、到期提醒方式）与 116 项字典项，`global_flag=1`、`module_code='CONFIG'`，产品中心只读引用（R-020、R-021）；沿用 V5 固定 ID 段（类型 4240~4273，字典项 430000+(类型-4200)*100+序号）。
+  - product-service `db/migration/product/V9__issue_field_def_full_version.sql`：整版发布字段定义版本 3（`prd_type.field_version` 条件推进 2→3，版本 1、2 原样保留供已创建产品快照，R-024）——申报（DECLARE）54 项由版本 2 原值复制，发行（ISSUE）119 项按十个分组写入，排序号接续申报（560~1730），枚举字段全部 `DICT` 并绑定 V8 全局字典，必填与校验规则写入 `required_flag`/`validate_rule`（沿用分号键值对语法，支持 min/max/minLength/maxLength/length/regex/enum）。
+- 后端（product-service）
+  - `IssueInfoVO` 新增 `prodTypeName`、`fillable`、`attachmentEnabled`、`missingRequiredAttachments`、`submitEnabled`：页面顶部的产品类型只读展示与「附件是否解锁 / 还差哪些必需附件 / 能否提交」统一由后端判定下发，前端只做显隐与提示。
+  - `IssueInfoServiceImpl`：`get` 组装门禁状态并通过 `PrdTypeMapper` 回填产品类型名称；`missingRequiredAttachments` 抽取为公共方法，供附件门禁、提交校验与页面提示共用；`requireFillable`/`isFillable` 明确仅「申报通过」「发行补充中」可写。
+  - 门禁保持后端强制：附件单生成、一键生成与上传在完整性未通过时返回 40022（R-026），提交在信息不完整 / 必需附件缺失时返回 40021 / 40023，一键生成与续生成仍为异步批次（R-028），完整性达标即置位 `issue_complete_flag`（R-027）。
+- 前端（ydbank-web）
+  - `common/components/YdSelect.vue` + `types.ts`：新增 `hideEmptyOption` 属性（展开列表只含真实数据）与未选择时的灰色占位样式；默认行为不变，其他页面不受影响。
+  - `productservice/views/config/issue-info.vue` 重做：顶部只读展示产品代码、名称、类型、状态与锁定/版本信息；主体按字段定义渲染十个分组子表单，每组独立「保存本组」并标记未保存修改（分次保存、随时续写）；右侧常驻完整性视图给出完成度、按分组的未完成/校验不通过项（可点击定位字段）与附件/提交门禁状态；附件区在完整性未通过时整体置灰并以 tooltip 与横幅说明原因，通过后自动开放，展示应有附件清单（单个生成、一键生成、上传），生成批次弹窗展示逐项进度并支持续生成；提交按钮仅在发行信息完整且必需附件齐备时可用。列表操作列统一为纯图标按钮 + `YdTooltip` 文字提示。
+  - 实时性：页面按字段定义的必填与校验规则做本地即时判定（与后端 `IssueCompletenessEngine` 同语义），输入过程中即提示缺项与不合规项；保存后以后端返回的完整性与门禁状态为准。
+- e2e 夹具
+  - `e2e-tests/.../E2eSupport#saveIssue` 补齐全部 36 项发行必填字段（含字典编码取值），配合新的必填清单，保证链路 7~9 的完整性校验、附件门禁与发行提交流程按新口径仍可跑通。
+- 验证
+  - V8 / V9 脚本静态校验：发行字段 119 项、编码与序号无重复、必填 36 项、十个分组计数 13/12/16/14/14/12/10/10/10/8；引用的 57 个字典类型在 V5+V8 中均已定义；V8 字典项 116 项、类型内编码与主键无重复。
+  - `mvn -pl product-service -am compile` 编译通过（含新增 VO 字段、`PrdTypeMapper` 注入与单测构造器调整）；`ydbank-web` `npm run type-check`（`vue-tsc --noEmit`）通过。
+  - 并行任务正在改造文档模板相关代码，`product-service` 全量测试在首次执行时因对方在途改动（`DocTemplateServiceImplTest` 引用已移除的 `PlaceholderSourceType`）无法完成测试编译，非本次改动引入；待其落地后在本地复跑全量单测。
+- [待确认] 发行阶段与申报阶段同名要素（发行起始日/发行结束日、募集属性、执行利率、利率类型、利率调整周期、风险等级、可售渠道、提前支取规则、提前支取计息方式、部分支取次数、自动转存标志、到期处理方式、结息方式、备注、附件说明）因 `prd_field_def` 同版本内 `field_code` 唯一，发行阶段改用独立编码作为「发行阶段复核项」，未实现申报值自动带出；说明书未定义字段联动/继承规则，如需继承须补充规则口径。
+- [待确认] 字段定义以「整版新增版本 3」落地，未回改版本 2；若后续发行阶段仍需调整字段，须继续整版发布版本 4。
+- [待确认] 字典项合法性当前由页面下拉保证（仅展示启用字典项），后端完整性校验只按必填、数据类型与 `validate_rule` 判定，未跨服务校验取值是否属于对应全局字典；如需服务端强校验字典成员，须补产品→配置中心的只读字典校验契约。
+- [待确认] 附件门禁按「实时完整性」判定（而不只看不可逆的 `issue_complete_flag`）：发行补充中若把必填项清空，完整性回落即重新关闭附件与提交门禁；说明书未明确完整后回退是否应继续放行。
+
+
+
+
+## 全局界面规范：列表操作列图标化 + 下拉框空值表现根治（2026-12-31）
+
+- 口径：本条只改前端 `ydbank-web`，未改后端结构、未新增 Flyway 脚本。说明书（`docs/spec/04-frontend.md`）只定义了控件清单与「三类按钮均兼容纯图标形态」，未定义操作列具体形态；按任务要求以「操作列一律纯图标 + 文字提示」落地，控件层新增统一实现，页面不再各自内联 SVG。
+
+- 列表操作列统一为图标按钮
+  - 新增 `common/components/YdIconButton.vue` + `common/components/icons.ts`：纯图标 + `YdTooltip` 文字提示 + `aria-label`，固定 `yd-btn--sm is-icon-only`，支持 `type=default|primary|danger`、`disabled`；失效时 `pointer-events: none`，保证悬停仍可看到操作说明；一个语义一个图标（33 个语义：edit/delete/add/list/view/compare/change/toggle/grant/reset/sort-up/sort-down/copy/submit/approve/reject/return/transfer/revoke/trace/link/preview/download/upload/versions/classify/export/publish/offline/schedule/generate/regenerate/settings）。
+  - `common/components/types.ts` 新增 `ActionIconName`、`YdIconButtonProps`、`YdIconButtonEmits`，经 `@/common/components` 导出；`common/components/index.ts` 导出 `YdIconButton`。
+  - 全站排查范围（凡表格含「操作」列或可编辑清单行的页面，共 22 个文件）：配置中心 `platform/param.vue`、`platform/dict.vue`（字典类型 + 字典项两个表）、`perm/menu.vue`（含排序列）、`perm/permission.vue`、`org/user.vue`、`org/role.vue`、`org/org.vue`、`org/dept.vue`、`org/position.vue`；产品中心 `ledger.vue`（后端下发动作为主，动作码固定映射图标）、`shelf/manage.vue`（定时计划取消）、`shelf/channel.vue`（可售机构 / 渠道配置两个可编辑清单）、`maintain/change.vue`、`dashboard/sale-view.vue`、`config/issue-info.vue`（原本已是图标）、`config/file.vue`（原本已是图标）、`config/doc-template.vue`（原本已是图标）、`base/file.vue`（主清单 + 版本弹窗）、`approval/task.vue`、`approval/flow.vue`（含节点卡片删除）、`approval/delegate.vue`、`approval/history.vue`。`productservice/views/create/new.vue`、`dashboard/board.vue`、`platform/calendar.vue` 无可操作列表，未涉及。
+
+- 下拉框空值表现从控件层根治
+  - `common/components/YdSelect.vue`：占位文案不再作为 `<option>` 存在（删除原 `hideEmptyOption` 选项与空值 option），未选择时输入框内叠加灰色占位层（`pointer-events: none`，点击仍直达原生下拉）；展开列表只含 `options` 真实数据；`options` 为空时列表显示不可选的「暂无可选项」空状态行；选项异步到位后重新对齐选中值，避免原生 select 在选项列表变化时自动选中首项破坏未选择状态。
+  - `common/components/types.ts`：移除 `YdSelectProps.hideEmptyOption`（改为默认行为），在 `placeholder` 上补充「占位永不进入选项、空数据给空状态」契约说明。
+  - 占位选项清理排查：全量检索 `value: ''`、`label: '全部'/'请选择'/'不限'` 与 `hideEmptyOption`，各页面 options 常量（`MODULE_OPTIONS`、各页 `STATUS_OPTIONS`、`PRODUCT_*_OPTIONS` 等）均只含真实业务值，无页面自造占位项；原「说明书写到的 hideEmptyOption」无任何页面使用，已直接改为默认行为，无需逐页改造。
+  - 同类下拉形态控件：`YdMultiSelect.vue`、`YdTreeSelect.vue` 的占位文案本就独立于选项列表（列表内已分别有「暂无可选项」「暂无数据」空状态），本次补齐未选择时的灰色占位样式，与 `YdSelect` 视觉一致。业务语义不变：确需「全部 / 不限」作为真实可选项的页面（如审批委托业务类型留空表示全部）仍以真实选项值表达，与占位文案严格区分。
+
+- 验证
+  - `ydbank-web` `npm run type-check`（`vue-tsc --noEmit`）通过；`npx vite build` 通过（349 模块，产物含 `YdSelect`、`YdIconButton` 独立 chunk）。
+  - 产物静态核对：`YdSelect` chunk 内已无 `<option value="">` 占位项，仅保留「暂无可选项」空状态行与独立的灰色占位层节点。
+  - 控件级浏览器实测（临时 `vite` 页面挂载 `YdSelect` 三个场景，验证后已删除页面与进程）：有选项且未选择时输入框内为灰色占位「部门」、`select` 的 options 只有「研发部/运维部」；已选择时正常显示「运维部」；无数据时输入框为灰色「全部」、options 只有禁用的「暂无可选项」。
+  - 图标可视化核对（`icons.ts` 33 个语义渲染总览，验证后已清理）：33 个图标均正常渲染、无空白或畸形，形状与语义一致（笔/垃圾桶/上下箭头/对勾/叉/眼睛/时钟/齿轮/盾牌+勾/日历等）。
+  - 页面级联调未跑：业务页数据依赖网关与登录态，本轮以「类型检查 + 构建 + 控件级浏览器实测 + 各列表代码排查」自测；各业务列表图标按钮的实际点击链路待运行环境可用后补测。
+
+- [待确认] `docs/spec/04-frontend.md` 仅写「新增/删除/修改按钮兼容纯图标形态」，未定义通用图标操作按钮控件与图标语义表；本次新增 `YdIconButton` 属控件层新增能力，是否回写说明书第 5.1 节控件清单待确认。
+- [待确认] 列表操作列改为纯图标后，图标含义依赖悬停提示；若后续需要移动端/触屏可用性（无 hover），是否改为「图标 + 下拉更多」形态，说明书未定义。
+
+## 全局修复：雪花 ID 超出 JS 安全整数导致 ID 被舍入（2026-01-01）
+
+- 口径：雪花 ID 为 64 位长整型，以 JSON 数字回传会在浏览器侧被静默舍入（实测 `2138885619009400834` → `2138885619009400800`，随后审批流 `saveNodes(flowId)` 用错 ID）。本次在**后端统一出口**把 `long` / `Long` 序列化为字符串，全站只保留这一种修法：删除前端审批流页面已用的 `json-bigint` + `transformResponse` 局部方案，改为所有服务、所有接口一致的字符串 ID 契约。未新增或修改任何 Flyway 脚本（当前 config V8 / product V9 为最新已执行脚本）。
+- 后端（统一出口，无逐字段注解）
+  - 新增 `iam-core/src/main/java/com/target/ydbank/iam/core/LongToStringJacksonConfig.java`：以 `Jackson2ObjectMapperBuilderCustomizer` 注册 `ToStringSerializer`（`Long.class` 与 `Long.TYPE`），不依赖扫描顺序、不写死包路径；各服务启动类均为 `@SpringBootApplication(scanBasePackages = "com.target.ydbank")`，故 gateway-service、iam-service、config-service、product-service 及 deposit / marketing / report / batch 全部生效。
+  - 覆盖面：Servlet 栈（`MappingJackson2HttpMessageConverter`）、Reactive 栈（WebFlux `Jackson2JsonEncoder`）、网关自行输出错误体的 `GatewayErrorWriter`（注入的 `ObjectMapper`）同一份定制；`Result.data`、VO/DTO 字段、嵌套集合与 `Map` 值统一字符串化。`GlobalExceptionHandler` 与网关 `GatewayErrorWebExceptionHandler` 的异常响应体因此自动遵守同一规约。
+  - `iam-core/pom.xml`：新增 `jackson-databind`（optional，与既有 spring-web / mybatis-plus 依赖风格一致）、`spring-boot-starter-test`（test）。
+  - 入参方向未做任何改动：Jackson 默认允许 JSON 字符串反序列化为 `Long` / `long`，请求体字段、路径变量 `/{flowId}`、`@RequestParam`、Feign 请求与响应解析均兼容字符串 ID（已用单测覆盖）。
+  - 服务间调用：`iam-service`、`product-service` 的 Feign 客户端未自定义 Encoder/Decoder，Spring Cloud OpenFeign 复用容器内 `HttpMessageConverters`（即上述定制后的 `ObjectMapper`）；下游同样字符串化，双向均可正常读写。
+  - 边界（一并字符串化的非 ID 字段）：MyBatis-Plus `Page` 的 `total/size/current/pages` 为 `long` 基本类型，计数类接口（如 `Result<Long> pending-count`、`Result<Long> pending-approvals`）与 `sizeBytes`、`DashboardVO.totalCount/newCount/pendingApprovalCount/expiringCount`、`NameCountVO.total`、`TimeoutStatVO.total` 等 `Long` 字段同样输出字符串。
+- 前端（`ydbank-web`，ID 一律 string，禁止数值转换）
+  - 局部修法下线：`common/api/approval.ts` 删除 `json-bigint` 与 `BIGINT_CONFIG`（含 15 处 `transformResponse` 传递），`package.json` 移除 `json-bigint`、`@types/json-bigint`；审批流 ID 直接使用后端返回的字符串，杜绝「一个页面用 bigint、其它页面用原生 JSON」两种修法并存。
+  - 契约类型：`common/api/types.ts`（`UserInfo.userId/orgId/deptId/positionId`、`MenuNode.id`、`PageResult` 计数）、`common/api/file.ts`（`FileVO`/`FileVersionVO` 的 `id`、`sizeBytes`）、`common/api/approval.ts`（`TimeoutStatVO.total`、`pendingCount` 返回 string）、`configservice/api/**` 与 `productservice/api/**` 全部 ID 字段与 ID 入参改为 `string`；后端 `Result<Long>` 的新增类接口前端泛型改为 `string`。
+  - 转换排查：删除 ID 的 `Number(...)` / `parseInt(...)` / 一元正号 / 无意义的 `String(id)`，URL 一律模板字符串直拼（`/flow/${flowId}/nodes`）；ID 不再参与算术、不与数字字面量 `===`、不再作 `Record<number,...>` / `Map<number,...>` 键（`RoleGrantPanel` 的 `-1` 数字哨兵改为 `id: null` 的分组行联合类型）；路由参数 `route.query.productId` 直接按字符串接收。
+  - 数值控件纠偏：`approval/task.vue`（转办目标用户）、`approval/delegate.vue`（被委托人）、`config/file.vue`（批次 ID）三处原用 `YdNumberInput` 手填 ID，会经 `Number()` 截断雪花 ID，统一改为文本框（`class="yd-control"`）按字符串提交。
+  - 分页：`YdPaginationProps.total`、`StandardListPageProps.total` 支持 `number | string` 并在控件内部 `Number()` 归一；各列表页 `total` 改为 `ref<string>('0')`；看板占比把 `NameCountVO.total`（字符串）显式转数字求和，避免 `0 + "12"` 的字符串拼接错误。
+- 验证（实测结果）
+  - 新增 `iam-core` 单测 `LongToStringJacksonConfigTest`（3 例全通过）：`Result.ok(VO)` 中 `flowId/id/parentId` 与嵌套集合、`Map` 值均为字符串；`long` 基本类型同规则；`{"id":"2138885619009400834"}` 与数字入参均可反序列化为 `Long`。
+  - 新增 `gateway-service` 单测 `LongToStringJacksonWebFluxTest`（2 例全通过）：以 Boot 装配的 `ObjectMapper` 构造的 WebFlux `Jackson2JsonEncoder` 输出 `"flowId":"2138885619009400834"`；网关 `ObjectMapper` 输出 `"data":"2138885619009400834"`。
+  - 后端 `mvn -pl iam-core,gateway-service,iam-service,config-service,product-service,deposit-service,marketing-service,report-service,batch-service test` 全部 SUCCESS（含 config-service 20 个测试类、product-service 既有单测）；`mvn -pl e2e-tests test-compile` 通过（e2e 断言采用 `JsonNode.asLong()`，对字符串 ID 仍成立，无需改断言）。
+  - 前端 `npm run type-check`（`vue-tsc --noEmit`）通过；`npm run build-only`（`vite build`）通过。
+  - 未做到的真机验证：本机未启动 Nacos / PostgreSQL / Redis / MinIO，没有以「直连某服务 HTTP 接口」的方式抓取 `Result` 报文；上述边界以「Boot 自动配置的 `ObjectMapper` + WebFlux 编码器」断言等价覆盖，待环境可用后按「新建审批流模板 → saveNodes」与「新建产品保存草稿 → updateDraft」两条链路补真机抓包。
+- [待确认] 分页计数与计数类接口（`Page.total/size/current/pages`、`pending-count` 等）随 `long` 一并字符串化：前端已按 string 声明并在展示/换算处转数字，若后续希望计数保持 JSON 数字，需单独为计数接口放开该规则（会引入按字段豁免，与「统一出口」相悖）。
+- [待确认] 审批节点编排的审批人、转办目标用户、被委托人、批次 ID 仍为手填文本框（沿用既有「缺选项接口」待确认项）；文本框不做格式校验，非法 ID 由后端返回参数错误。
+
+## 缺陷修复：提交审批链路的内部文件登记丢失幂等键（R-035）（2026-01-01）
+
+- 现象：产品中心「提交审批」时 `PlatformFileServiceImpl#commit` 在 `IdempotentUtil` 抛「幂等键不能为空」。
+- 根因（不在幂等工具，而在**跨服务内部写契约把键丢了**）
+  - config-service `ConfigFileFeignApi#commit`（`POST /config/internal/file/commit`）没有幂等键入参，`ConfigFileInternalController` 直接以 `null` 调服务层；`PlatformFileServiceImpl#commit` 的 `IdempotentUtil.check` 严格校验（R-035），因此必然在参数缺失处失败。
+  - product-service `ConfigFileFeignClient#commit` 未携带 `Idempotent-Key` 请求头，`ConfigProductFileGateway` 生成申报审批单、发行审批单、附件、文档模板文件后登记元信息时全部以空键打配置中心——审批单文件登记只是最先被触发的一处，附件生成/上传、文档模板登记同一路径同理。
+  - 同类第二处：`ProductChangeServiceImpl#doSubmit` 提交产品变更审批时给 `ProductApprovalGateway#submit` 传 `null`（外层 `submit` 已持有幂等键），同样会触发该异常。
+- 修复（保留 R-035 语义，校验不放宽）
+  - 契约补键：`ConfigFileFeignApi#commit` 增 `Idempotent-Key` 请求头入参，`ConfigFileInternalController` 原样透传给 `PlatformFileService#commit`；服务层校验与「业务失败释放键位」（`withIdempotent`）保持不变。
+  - 发起方派生并透传：`ConfigFileFeignClient#commit` 以 `@RequestHeader("Idempotent-Key")` 必填签名发送，键由 `ConfigProductFileGateway#commitIdempotentKey` 按**登记单元 = 存储桶 + 对象路径**派生（`PRODUCT:FILE_COMMIT:{bucket}/{objectPath}`）。对象路径由预签名上传时唯一生成，故同一登记请求重复投递派生出同一键被服务端去重（R-035），重新上传/重新生成取得新对象路径与新键、仍可按版本继续登记（R-032）。派生规则收敛在网关一处，生成、上传、模板登记三类调用不可能再出现漏请求头的分支（`ProductFileGateway` 对外签名未变）。
+  - 变更审批沿用外层键：`ProductChangeServiceImpl#doSubmit` 增幂等键入参，把本次提交的键透传给审批契约，不再传 `null`；失败释放键位沿用 `withIdempotent`。
+- 举一反三（全仓内部写契约排查，仓库共 4 个 `@FeignClient`，无 RestTemplate/WebClient 跨服务写）
+  - `ConfigApprovalFeignApi`（submit / manualSubmit）：产品申报、发行提交与台账手动提交均透传外层键，无丢失；本次补齐变更提交。
+  - `ConfigFileFeignApi`：`presign-upload` 不落库、`presign-download`/`getFile` 为读，只有 `commit` 是写，已修。
+  - `ConfigUserFeignApi`（清首登标志、重置密码、更新密码哈希）：`SysUserContractServiceImpl` 未接 `IdempotentUtil`，是「整值覆盖」的自然幂等写，本次不改语义也不新增键校验（登录链路无按次幂等键，强加会阻塞登录）。
+  - `ConfigPermissionFeignApi#register`（启动登记权限定义）、权限变更通知（R-039 走 Redis 版本号 + 发布订阅，非 HTTP 写）：天然幂等/非跨服务写，不存在键位丢失。
+- 自测（后端实测通过）
+  - `product-service`：新增 `ConfigProductFileGatewayTest`（4 例）——附件登记、文档模板登记均携带非空派生键；同一对象路径键稳定（重复投递去重）、不同对象路径键不同（可继续登记新版本）；`ProductChangeServiceImplTest` 增断言「变更提交审批收到外层幂等键」；`mvn -pl product-service -am test` 133 例全通过。
+  - `config-service`：新增 `ConfigFileInternalControllerTest`（2 例）——请求头键原样透传到服务层；契约 + 真实服务层串联时带键登记成功、空键仍按参数缺失拒绝（即「整条链路不再报幂等键不能为空」）；`PlatformFileServiceImplTest` 增 2 例（空键拒绝登记且不落文件/版本元信息、带键时先按 `PLATFORM_FILE_COMMIT` 抢键位再登记）；`mvn -pl config-service -am test` 191 例全通过。
+  - 未做的真机验证：本机未启动 Nacos / PostgreSQL / Redis / MinIO，未以「前端提交审批 → 产品服务 → 配置中心」实链路抓包；上述以「契约透传 + 服务层校验 + 网关派生」三层单测等价覆盖。
+- [待确认] 内部登记键按「存储桶 + 对象路径」派生：若同一个预签名对象路径被**有意**登记两次（例如事后想换文件编码复用同一对象），10 分钟内会按重复提交拒绝；说明书未定义该场景，若要支持需改为「登记单元 + 显式操作序号」。

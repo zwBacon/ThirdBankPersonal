@@ -45,6 +45,9 @@ public abstract class E2eSupport {
     /** 第一阶段活期存款产品类型 ID（附录 D-8 初始化数据） */
     protected static final long PROD_TYPE_CURRENT_DEPOSIT = 7101L;
 
+    /** 审批节点代理人样例用户（V4 内置系统管理员 2402，与审批人 2401 不同） */
+    protected static final long DELEGATE_USER_ID = 2402L;
+
     /** 运行号：同一 JVM 内所有用例共享，保证编码唯一且可追溯 */
     private static final String RUN_ID = buildRunId();
 
@@ -280,7 +283,8 @@ public abstract class E2eSupport {
     protected long createEnabledFlow(String suffix, String flowName, String bizType, List<Long> approverIds,
                                      String moduleCode) {
         long flowId = E2eAssertions.assertOk(E2eApi.post(E2eApi.Scope.CONFIG, "/config/platform/approval/flow",
-                        Map.of("flowName", flowName, "bizType", bizType, "titleSuffix", "E2E"),
+                        Map.of("flowName", flowName, "bizType", bizType, "titleSuffix", "E2E",
+                                "moduleCode", moduleCode),
                         adminToken(), E2eApi.idem(runId, "flow", suffix)),
                 "《平台能力》10.1", "新增审批流模板：" + flowName).asLong();
         List<Map<String, Object>> nodes = new ArrayList<>();
@@ -290,23 +294,27 @@ public abstract class E2eSupport {
             node.put("nodeName", names[i]);
             node.put("resolverType", "SPECIFIED");
             node.put("approverId", approverIds.get(i));
-            node.put("backStrategy", "PREV_NODE");
+            node.put("delegateUserId", DELEGATE_USER_ID);
+            node.put("backStrategy", i == 0 ? "TERMINATE" : "PREV_NODE");
             node.put("opinionRequired", i == 0 ? 0 : 1);
             node.put("timeoutStrategy", "REMIND_BACK");
             node.put("timeoutWorkdays", 1);
             nodes.add(node);
         }
+        Map<String, Object> nodesBody = new LinkedHashMap<>();
+        nodesBody.put("moduleCode", moduleCode);
+        nodesBody.put("nodes", nodes);
         E2eAssertions.assertOk(E2eApi.put(E2eApi.Scope.CONFIG,
-                        "/config/platform/approval/flow/" + flowId + "/nodes", Map.of("nodes", nodes),
+                        "/config/platform/approval/flow/" + flowId + "/nodes", nodesBody,
                         adminToken(), E2eApi.idem(runId, "flowNodes", flowId)),
                 "R-014", "编排审批节点：初审→复审→终审");
         JsonNode detail = E2eAssertions.assertOk(E2eApi.get(E2eApi.Scope.CONFIG,
-                        "/config/platform/approval/flow/" + flowId, adminToken()),
+                        "/config/platform/approval/flow/" + flowId + "?moduleCode=" + moduleCode, adminToken()),
                 "《平台能力》10.1", "查询审批流详情");
         E2eAssertions.assertEq(moduleCode, detail.path("moduleCode").asText(), "R-021",
                 "审批流模板归属模块必须为 " + moduleCode + "（产品申报/发行/变更流由产品中心使用）");
         ApiResponse enabled = E2eApi.post(E2eApi.Scope.CONFIG,
-                "/config/platform/approval/flow/" + flowId + "/enable", null, adminToken(),
+                "/config/platform/approval/flow/" + flowId + "/enable?moduleCode=" + moduleCode, null, adminToken(),
                 E2eApi.idem(runId, "flowEnable", flowId));
         if (enabled.code() != 200 && enabled.code() != 31021) {
             E2eAssertions.assertOk(enabled, "R-015", "启用审批流模板");
@@ -494,13 +502,45 @@ public abstract class E2eSupport {
         if (version >= 0) {
             body.put("version", version);
         }
+        // 覆盖字段定义要求的全部发行必填项，保证完整性校验通过（R-025、R-026）
         body.put("fields", List.of(
+                field("issueStartDate", LocalDate.now().toString()),
+                field("issueEndDate", LocalDate.now().plusDays(30).toString()),
                 field("valueDate", LocalDate.now().plusDays(1).toString()),
                 field("maturityDate", LocalDate.now().plusMonths(12).toString()),
-                field("interestBase", "ACT/365"),
+                field("interestStartDate", LocalDate.now().plusDays(1).toString()),
+                field("issueTerm", "365"),
+                field("raiseMethod", "DIRECT"),
+                field("raiseLimit", "100000000.00"),
+                field("raiseFailDeal", "REFUND"),
+                field("minSubscribeAmount", "1000.00"),
+                field("issueRateType", "FIXED"),
+                field("issueExecRate", "0.0350"),
+                field("feeChargeMethod", "UPFRONT"),
+                field("interestBase", "ACT_365"),
+                field("dayCountRule", "HEAD_EXCLUDED"),
+                field("issueSettleMethod", "ON_MATURITY"),
                 field("settleCycle", "QUARTERLY"),
-                field("raiseMethod", "PUBLIC"),
-                field("raiseLimit", "100000000.00")));
+                field("settleDate", "21"),
+                field("interestPostingMethod", "AUTO"),
+                field("purchaseMin", "1000.00"),
+                field("redeemRule", "支持部分赎回，提前支取按活期利率计息"),
+                field("arrivalTime", "T_PLUS_1"),
+                field("openDayRule", "DAILY"),
+                field("customerLimit", "5000000.00"),
+                field("customerAccessType", "ALL"),
+                field("issueSaleChannel", "COUNTER"),
+                field("issueOrg", "云盾银行总行"),
+                field("issueRiskLevel", "R1"),
+                field("riskDiscloseMode", "WRITTEN"),
+                field("infoDisclosure", "WEBSITE"),
+                field("accountingOrg", "运营管理部"),
+                field("clearingMode", "IN_HOUSE"),
+                field("issueMaturityHandle", "AUTO_REDEEM"),
+                field("perfBenchmark", "以实际结息利率为准"),
+                field("productManager", "张伟"),
+                field("contactPerson", "李娜"),
+                field("contactPhone", "01088886666")));
         return E2eAssertions.assertOk(E2eApi.put(E2eApi.Scope.PRODUCT, "/product/issue/" + productId, body,
                         adminToken(), E2eApi.idem(runId, "issueSave", productId, version)),
                 "《产品中心》11.5 / R-025", "保存发行信息：productId=" + productId);

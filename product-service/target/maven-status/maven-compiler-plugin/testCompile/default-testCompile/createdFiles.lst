@@ -1,12 +1,17 @@
+com\target\ydbank\product\support\DocTemplateRendererTest$TestOverride.class
 com\target\ydbank\product\service\AttachTypeServiceImplTest.class
+com\target\ydbank\product\support\DocTemplateRendererTest$OverrideScript.class
 com\target\ydbank\product\service\ProductServiceImplTest.class
 com\target\ydbank\product\service\SaleProductServiceImplTest.class
+com\target\ydbank\product\support\DocTemplateRendererTest.class
 com\target\ydbank\product\support\ProductStateMachineTest.class
+com\target\ydbank\product\support\ConfigProductFileGatewayTest.class
 com\target\ydbank\product\support\DocScriptExecutorTest$SlowScript.class
 com\target\ydbank\product\support\DocScriptExecutorTest.class
 com\target\ydbank\product\support\DocScriptExecutorTest$TableScript.class
 com\target\ydbank\product\service\DocTemplateServiceImplTest$TestScript.class
 com\target\ydbank\product\service\ShelfServiceImplTest.class
+com\target\ydbank\product\support\DocTemplateRendererTest$TestScript.class
 com\target\ydbank\product\service\DashboardServiceImplTest.class
 com\target\ydbank\product\service\DocTemplateServiceImplTest.class
 com\target\ydbank\product\service\CatalogServiceImplTest.class

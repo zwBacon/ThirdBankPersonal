@@ -24,10 +24,11 @@ export interface PageQuery {
 /** 分页响应（MyBatis-Plus Page 序列化） */
 export interface PageResult<T> {
   records: T[]
-  total: number
-  size: number
-  current: number
-  pages: number
+  /** 以下计数由后端 long 序列化而来，统一为字符串（见《全局规约》ID 序列化） */
+  total: string
+  size: string
+  current: string
+  pages: string
 }
 
 /** 错误分类 */
@@ -56,12 +57,13 @@ export interface AppError extends Error {
 
 /** 登录用户信息（禁止包含密码） */
 export interface UserInfo {
-  userId: number
+  /** 雪花 ID 由后端以字符串返回，全链路按字符串处理 */
+  userId: string
   username: string
   realName: string
-  orgId: number
-  deptId: number
-  positionId: number
+  orgId: string
+  deptId: string
+  positionId: string
   mobile: string
   email: string
   avatar: string
@@ -69,7 +71,7 @@ export interface UserInfo {
 
 /** 菜单节点：登录响应中按授权裁剪后的可见菜单树 */
 export interface MenuNode {
-  id: number
+  id: string
   moduleCode: string
   menuCode: string
   menuName: string

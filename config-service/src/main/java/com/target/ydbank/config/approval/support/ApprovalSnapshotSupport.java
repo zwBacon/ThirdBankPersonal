@@ -103,6 +103,10 @@ public class ApprovalSnapshotSupport {
         snapshot.setPositionId(node.getPositionId());
         snapshot.setApproverId(node.getApproverId());
         snapshot.setDelegateUserId(node.getDelegateUserId());
+        snapshot.setDelegateOrgId(node.getDelegateOrgId());
+        snapshot.setDelegateDeptId(node.getDelegateDeptId());
+        snapshot.setDelegatePositionId(node.getDelegatePositionId());
+        snapshot.setBackTargetNodeCode(node.getBackTargetNodeCode());
         snapshot.setBackStrategy(node.getBackStrategy());
         snapshot.setOpinionRequired(node.getOpinionRequired());
         snapshot.setTimeoutStrategy(node.getTimeoutStrategy());

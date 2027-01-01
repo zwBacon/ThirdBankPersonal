@@ -13,14 +13,14 @@ const loading = ref(false)
 const board = ref<DashboardVO | null>(null)
 
 const statusSum = computed(() =>
-  (board.value?.statusDistribution ?? []).reduce((sum, item) => sum + item.total, 0),
+  (board.value?.statusDistribution ?? []).reduce((sum, item) => sum + Number(item.total), 0),
 )
 const typeSum = computed(() =>
-  (board.value?.typeDistribution ?? []).reduce((sum, item) => sum + item.total, 0),
+  (board.value?.typeDistribution ?? []).reduce((sum, item) => sum + Number(item.total), 0),
 )
 
-/** 指标卡：全部取自后端汇总值 */
-const metrics = computed<{ label: string; value: number }[]>(() => {
+/** 指标卡：全部取自后端汇总值（后端 long 统一字符串化，仅展示） */
+const metrics = computed<{ label: string; value: string }[]>(() => {
   const data = board.value
   if (!data) return []
   return [
@@ -31,10 +31,11 @@ const metrics = computed<{ label: string; value: number }[]>(() => {
   ]
 })
 
-/** 占比按分布总数换算（分布为空时进度为 0） */
-function percentage(total: number, sum: number): number {
-  if (sum <= 0) return 0
-  return Math.round((total / sum) * 100)
+/** 占比按分布总数换算（分布为空时进度为 0）：计数为字符串，归一为数字后参与计算 */
+function percentage(total: string, sum: number): number {
+  const count = Number(total)
+  if (sum <= 0 || Number.isNaN(count)) return 0
+  return Math.round((count / sum) * 100)
 }
 
 async function load() {

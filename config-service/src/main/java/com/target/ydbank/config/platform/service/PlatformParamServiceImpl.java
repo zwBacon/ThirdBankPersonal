@@ -10,6 +10,8 @@ import com.target.ydbank.config.support.UserContextHolder;
 import com.target.ydbank.iam.core.BizException;
 import com.target.ydbank.iam.core.ErrorCode;
 import com.target.ydbank.iam.core.IdempotentUtil;
+import lombok.extern.java.Log;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ import java.util.function.Supplier;
  * 依据《平台能力》9.4：参数键不可改、值可改，变更留审计（update_by / update_time）；
  * 模块隔离由数据范围拦截器自动追加 module_code 条件，超管跨模块查看走显式旁路（R-021）。
  */
+@Slf4j
 @Service
 public class PlatformParamServiceImpl implements PlatformParamService {
 
@@ -77,6 +80,7 @@ public class PlatformParamServiceImpl implements PlatformParamService {
     @Override
     public String getValue(String paramKey) {
         if (!StringUtils.hasText(paramKey)) {
+            log.info("getValue paramKey is empty:{}", paramKey);
             throw new BizException(ErrorCode.PARAM_MISSING);
         }
         PltParam param = pltParamMapper.selectOne(Wrappers.<PltParam>lambdaQuery()

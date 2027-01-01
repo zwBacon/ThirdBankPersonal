@@ -6,7 +6,7 @@ import { configApi } from './client'
 
 /** 工作日历视图 */
 export interface CalendarVO {
-  id: number
+  id: string
   moduleCode: string
   /** 日历日期，格式 yyyy-MM-dd */
   calDate: string
@@ -34,7 +34,7 @@ export const calendarApi = {
   /** 批量设置该年度周末为非工作日 */
   setWeekend: (year: number) => configApi.post<number>('/platform/calendar/weekend', undefined, { params: { year } }),
   /** 手动调整节假日与调休 */
-  adjust: (calendarId: number, payload: CalendarSave) =>
+  adjust: (calendarId: string, payload: CalendarSave) =>
     configApi.put<void>(`/platform/calendar/${calendarId}`, payload),
   /** 复制上一年度配置到目标年度 */
   copyYear: (fromYear: number, toYear: number) =>

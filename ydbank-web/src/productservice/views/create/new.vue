@@ -17,7 +17,6 @@ import {
   YdSelect,
   YdSteps,
   YdTag,
-  YdTextarea,
   YdTreeSelect,
   type SelectOption,
   type SelectValue,
@@ -29,11 +28,14 @@ import { message } from '@/common/utils/message'
 /**
  * 新建产品与续写草稿（《产品中心》11.4、R-023、R-024）。
  * 表单由产品类型字段定义驱动，步骤条按分组跟进填写进度；草稿可反复保存，必填校验仅在提交时执行。
+ * 顶部固定输入区承载产品类型、产品代码、产品名称与所属目录，步骤条内不再重复这四项，
+ * 币种、备注等要素统一由字段定义驱动的步骤条录入，保证同一字段在页面中仅出现一次。
+ * 产品代码由系统生成（PD + 产品类型缩写 + 日期 + 流水），页面只读展示，保存草稿后回显。
  */
 const route = useRoute()
 const router = useRouter()
 
-const productId = ref<number | null>(route.query.productId ? Number(route.query.productId) : null)
+const productId = ref<string | null>(route.query.productId ? String(route.query.productId) : null)
 const prodStatus = ref<string | null>(null)
 const locked = computed(() => productId.value !== null && prodStatus.value !== null && prodStatus.value !== 'DRAFT')
 
@@ -42,10 +44,11 @@ const form = reactive({
   prodCode: '',
   prodName: '',
   catalogId: null as SelectValue | null,
-  currency: '',
-  remark: '',
   version: undefined as number | undefined,
 })
+
+/** 顶部固定输入区已承载的基础字段：步骤条内过滤，避免同一字段重复录入 */
+const FIXED_FIELD_CODES = new Set(['prodTypeCode', 'prodCode', 'prodName', 'catalogId'])
 
 /** 动态字段值：字段编码 → 取值 */
 const fieldValues = reactive<Record<string, string>>({})
@@ -99,7 +102,6 @@ const allFields = computed<ProductFieldVO[]>(() => fieldGroups.value.flatMap((gr
 
 const formRules: FormRules = {
   prodTypeId: [{ required: true, message: '请选择产品类型' }],
-  prodCode: [{ required: true, message: '请输入产品代码' }],
   prodName: [{ required: true, message: '请输入产品名称' }],
 }
 
@@ -163,7 +165,7 @@ function setFieldValue(fieldCode: string, value: SelectValue | null) {
 }
 
 function applyFields(fields: ProductFieldVO[]) {
-  fieldGroups.value = groupFields(fields)
+  fieldGroups.value = groupFields(fields.filter((field) => !FIXED_FIELD_CODES.has(field.fieldCode)))
   fieldGroups.value.forEach((group) => {
     group.fields.forEach((field) => {
       fieldValues[field.fieldCode] = field.fieldValue ?? ''
@@ -177,33 +179,35 @@ function applyFields(fields: ProductFieldVO[]) {
 async function handleProdTypeChange() {
   if (productId.value !== null || form.prodTypeId === null) return
   Object.keys(fieldValues).forEach((key) => delete fieldValues[key])
-  const snapshot = await fieldDefApi.snapshot(Number(form.prodTypeId))
+  const snapshot = await fieldDefApi.snapshot(String(form.prodTypeId))
   applyFields(snapshot.fields.filter((field) => field.stage === 'DECLARE').map(toFieldVO))
 }
 
-async function loadDraft(id: number) {
+async function loadDraft(id: string) {
   const detail = await ledgerApi.detail(id)
   prodStatus.value = detail.product.prodStatus
   form.prodTypeId = detail.product.prodTypeId
   form.prodCode = detail.product.prodCode
   form.prodName = detail.product.prodName
   form.catalogId = detail.product.catalogId
-  form.currency = detail.product.currency ?? ''
   applyFields(detail.groups.flatMap((group) => group.fields))
 }
 
-/** 汇总提交载荷：字段值统一以字符串提交 */
+/** 汇总提交载荷：产品代码由系统生成，字段值统一以字符串提交 */
 function buildPayload(): ProductSave {
   return {
-    prodTypeId: productId.value === null && form.prodTypeId !== null ? Number(form.prodTypeId) : undefined,
-    prodCode: form.prodCode,
+    prodTypeId: productId.value === null && form.prodTypeId !== null ? String(form.prodTypeId) : undefined,
     prodName: form.prodName,
-    catalogId: form.catalogId === null ? null : Number(form.catalogId),
-    currency: form.currency || undefined,
-    remark: form.remark || undefined,
+    catalogId: form.catalogId === null ? null : String(form.catalogId),
     version: form.version,
     fields: Object.entries(fieldValues).map(([fieldCode, fieldValue]) => ({ fieldCode, fieldValue })),
   }
+}
+
+/** 系统生成的产品代码在草稿创建后回显，此后不再允许修改（R-023） */
+async function loadProdCode(id: string) {
+  const detail = await ledgerApi.detail(id)
+  form.prodCode = detail.product.prodCode
 }
 
 async function saveDraft(showMessage = true): Promise<boolean> {
@@ -212,6 +216,7 @@ async function saveDraft(showMessage = true): Promise<boolean> {
     const payload = buildPayload()
     if (productId.value === null) {
       productId.value = await ledgerApi.createDraft(payload)
+      await loadProdCode(productId.value)
     } else {
       await ledgerApi.updateDraft(productId.value, payload)
     }
@@ -246,7 +251,6 @@ async function handleSubmit() {
   }
   const result = formRef.value?.validate({
     prodTypeId: form.prodTypeId,
-    prodCode: form.prodCode,
     prodName: form.prodName,
   })
   if (!result?.valid) {
@@ -292,7 +296,7 @@ onMounted(async () => {
       <div class="yd-product-form__info">
         <h2 class="yd-product-form__title">{{ productId === null ? '新建产品' : '续写草稿' }}</h2>
         <p class="yd-product-form__desc">
-          产品代码全局唯一，草稿可反复保存；提交后基础信息锁定，发行信息补充完整后仅可通过产品变更调整。
+          产品代码由系统生成且全局唯一，草稿可反复保存；提交后基础信息锁定，发行信息补充完整后仅可通过产品变更调整。
         </p>
       </div>
       <YdTag v-if="prodStatus" :text="productStatusText(prodStatus)" :type="productStatusType(prodStatus)" />
@@ -312,8 +316,15 @@ onMounted(async () => {
           <span class="yd-field__desc">第一阶段仅启用存款类产品</span>
         </label>
         <label class="yd-field">
-          <span class="yd-field__label">产品代码<span class="yd-field__required">*</span></span>
-          <input v-model="form.prodCode" class="yd-control" :disabled="locked" placeholder="全局唯一，删除不释放" />
+          <span class="yd-field__label">产品代码</span>
+          <input
+            class="yd-control"
+            :value="form.prodCode || '保存草稿后由系统生成'"
+            readonly
+            disabled
+            aria-readonly="true"
+          />
+          <span class="yd-field__desc">系统生成，全局唯一；保存草稿后可见，提交后锁定，删除不释放</span>
         </label>
         <label class="yd-field">
           <span class="yd-field__label">产品名称<span class="yd-field__required">*</span></span>
@@ -322,14 +333,6 @@ onMounted(async () => {
         <label class="yd-field">
           <span class="yd-field__label">所属目录</span>
           <YdTreeSelect v-model="form.catalogId" :data="catalogTree" clearable :disabled="locked" placeholder="请选择目录" />
-        </label>
-        <label class="yd-field">
-          <span class="yd-field__label">币种</span>
-          <input v-model="form.currency" class="yd-control" :disabled="locked" placeholder="缺省 CNY" />
-        </label>
-        <label class="yd-field">
-          <span class="yd-field__label">备注</span>
-          <YdTextarea v-model="form.remark" :rows="2" :maxlength="500" :disabled="locked" placeholder="备注说明" />
         </label>
       </div>
     </section>

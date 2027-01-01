@@ -6,10 +6,10 @@ import { productApi } from './client'
 
 /** 产品目录视图：树形返回时携带下级目录 */
 export interface CatalogVO {
-  id: number
+  id: string
   catalogCode: string
   catalogName: string
-  parentId: number | null
+  parentId: string | null
   catalogPath: string | null
   catalogLevel: number | null
   sortNo: number

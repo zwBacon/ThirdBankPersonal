@@ -51,8 +51,9 @@ public class ProductBaseInfoScript implements DocDataScript {
 
     @Override
     public List<String> getOutputFields() {
-        return List.of("prodCode", "prodName", "prodTypeCode", "prodStatus", "currency", "minAmount",
-                "execRate", "termValue", "termUnit", "saleStartDate", "saleEndDate", "valueDate", "maturityDate");
+        // 与 ProductFieldSupport.collectBaseValues 的输出键保持一致，避免映射到脚本不返回的字段
+        return List.of("prodCode", "prodName", "prodTypeCode", "catalogId", "currency", "minAmount",
+                "execRate", "termValue", "termUnit", "saleStartDate", "saleEndDate", "remark");
     }
 
     @Override

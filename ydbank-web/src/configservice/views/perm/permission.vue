@@ -8,6 +8,7 @@ import type { FormRules } from '@/common/templates/types'
 import {
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTextarea,
@@ -52,7 +53,8 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<SysPermissionVO[]>([])
-const total = ref(0)
+/** 总条数：后端 long 字符串化 */
+const total = ref<string>('0')
 
 async function load() {
   loading.value = true
@@ -96,7 +98,7 @@ function handlePageChange(pageNum: number, pageSize: number) {
 
 /* ==================== 编辑 ==================== */
 const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const editingCode = ref('')
 const submitting = ref(false)
 const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
@@ -270,30 +272,24 @@ onMounted(load)
             </td>
             <td>{{ formatDateTime(row.updateTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_PERM_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="编辑权限"
                 @click="openEdit(row)"
-              >
-                编辑
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="['CONFIG_PERM_ENABLE', 'CONFIG_PERM_DISABLE']"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="isEnabled(row.status) ? '停用权限' : '启用权限'"
                 @click="toggleStatus(row)"
-              >
-                {{ isEnabled(row.status) ? '停用' : '启用' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PERM_ROLE_REF'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="link"
+                text="引用角色"
                 @click="openReferences(row)"
-              >
-                引用角色
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

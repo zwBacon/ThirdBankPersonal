@@ -230,7 +230,7 @@ class ProductChangeServiceImplTest {
         ApprovalInstanceDTO instance = new ApprovalInstanceDTO();
         instance.setId(INSTANCE_ID);
         instance.setStatus(ProductApprovalSynchronizer.APPROVAL_APPROVING);
-        when(productApprovalGateway.submit(any(ApprovalSubmitCommand.class), any())).thenReturn(instance);
+        when(productApprovalGateway.submit(any(ApprovalSubmitCommand.class), eq(IDEMPOTENT_KEY))).thenReturn(instance);
         when(prdProductVersionMapper.casUpdateStatus(eq(VERSION_ID), eq(ChangeStatus.APPROVING.name()),
                 eq(ChangeStatus.APPROVING.name()), eq(INSTANCE_ID), any(), eq(USER_ID))).thenReturn(1);
         ChangeSubmitDTO dto = new ChangeSubmitDTO();
@@ -238,6 +238,8 @@ class ProductChangeServiceImplTest {
 
         productChangeService.submit(VERSION_ID, dto, IDEMPOTENT_KEY);
 
+        // R-035：跨服务提交审批沿用本次提交的幂等键，不得传空
+        verify(productApprovalGateway).submit(any(ApprovalSubmitCommand.class), eq(IDEMPOTENT_KEY));
         verify(prdProductMapper).casUpdateStatus(eq(PRODUCT_ID), eq(ProductStatus.ON_SHELF.name()),
                 eq(ProductStatus.CHANGING.name()), any(), eq(USER_ID));
         verify(prdProductVersionMapper).casUpdateStatus(eq(VERSION_ID), eq(ChangeStatus.APPROVING.name()),

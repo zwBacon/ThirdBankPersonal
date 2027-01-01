@@ -82,11 +82,10 @@ export const DOC_TEMPLATE_TYPE_OPTIONS: SelectOption[] = [
   { label: '固定文件', value: 'FIXED' },
 ]
 
-/** 占位符取数来源选项 */
-export const PLACEHOLDER_SOURCE_OPTIONS: SelectOption[] = [
-  { label: '取数脚本字段', value: 'SCRIPT' },
-  { label: '产品字段', value: 'FIELD' },
-  { label: '常量', value: 'CONSTANT' },
+/** 取数逻辑必需入参的取值方式选项 */
+export const DOC_PARAM_SOURCE_OPTIONS: SelectOption[] = [
+  { label: '产品字段', value: 'PRODUCT_FIELD' },
+  { label: '固定值', value: 'CONSTANT' },
 ]
 
 /** 生成批次状态文案 */

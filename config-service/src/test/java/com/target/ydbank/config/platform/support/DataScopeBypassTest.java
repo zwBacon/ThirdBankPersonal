@@ -58,13 +58,28 @@ class DataScopeBypassTest {
     }
 
     @Test
-    @DisplayName("跨模块入口：非超管指定其他模块被拒绝")
-    void crossModuleShouldRequireSuperAdmin() {
+    @DisplayName("跨模块入口：非超管且模块范围未覆盖时回退到网关模块并记录审计")
+    void crossModuleShouldFallbackWhenModuleScopeNotCovered() {
         ModuleContext.set("PRODUCT");
 
-        BizException exception = assertThrows(BizException.class, () -> ModuleScope.resolve("CONFIG"));
+        String resolved = ModuleScope.resolve("CONFIG");
 
-        assertEquals(ErrorCode.MODULE_ACCESS_DENIED.getCode(), exception.getCode());
+        assertEquals("PRODUCT", resolved, "未被模块范围覆盖时回退到网关签发模块");
+        assertEquals("PRODUCT", ModuleContext.get(), "回退不得切换模块上下文");
+    }
+
+    @Test
+    @DisplayName("跨模块入口：用户模块范围覆盖目标模块时采纳显式 moduleCode")
+    void crossModuleShouldBeAllowedWhenModuleScopeCovered() {
+        ModuleContext.set("PRODUCT");
+        UserContextHolder.setModuleScopes(List.of("PRODUCT", "CONFIG"));
+
+        String resolved = ModuleScope.resolve("CONFIG");
+
+        assertEquals("CONFIG", resolved);
+        String observed = ModuleScope.inModule(resolved, ModuleContext::get);
+        assertEquals("CONFIG", observed);
+        assertEquals("PRODUCT", ModuleContext.get(), "目标模块执行结束后恢复网关模块");
     }
 
     @Test

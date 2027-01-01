@@ -32,11 +32,8 @@ public class PrdDocTemplate extends BaseEntity {
     /** 模板文件 ID，指向文件柜 */
     private Long fileId;
 
-    /** 取数脚本编码，仅可选择已注册脚本 */
+    /** 默认取数逻辑：已注册脚本编码，可由开发人员以代码覆盖 */
     private String scriptCode;
-
-    /** 脚本参数配置，JSON 格式 */
-    private String scriptParams;
 
     /** 模板正文：占位符扫描与渲染源 */
     private String content;

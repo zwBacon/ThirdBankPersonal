@@ -33,6 +33,18 @@ public interface SysPermissionMapper extends BaseMapper<SysPermission> {
             """)
     List<SysPermissionOptionVO> selectPermissionOptions(@Param("moduleCode") String moduleCode);
 
+    /**
+     * 查询全部启用中的权限码。超级管理员权限集合使用，不经过角色权限关联。
+     */
+    @Select("""
+            SELECT perm_code
+              FROM sys_permission
+             WHERE del_flag = 0
+               AND status = 'ENABLED'
+             ORDER BY perm_code
+            """)
+    List<String> selectEnabledPermCodes();
+
     /** 按权限码查询权限资源，用于扫描注册时判断是否已注册 */
     @Select("SELECT * FROM sys_permission WHERE perm_code = #{permCode} AND del_flag = 0")
     SysPermission selectByPermCode(@Param("permCode") String permCode);

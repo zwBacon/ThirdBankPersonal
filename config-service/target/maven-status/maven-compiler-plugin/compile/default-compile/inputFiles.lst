@@ -63,8 +63,11 @@ D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\ConfigApplication.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\feign\ConfigApprovalFeignApi.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\feign\ConfigFileFeignApi.java
+D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\feign\ConfigPermissionFeignApi.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\feign\ConfigUserFeignApi.java
+D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\controller\ConfigPermissionInternalController.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\controller\ConfigUserInternalController.java
+D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\controller\OrgOptionController.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\controller\SysDeptController.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\controller\SysMenuController.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\controller\SysOrgController.java
@@ -79,6 +82,7 @@ D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\convert\SysPositionConvert.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\convert\SysRoleConvert.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\convert\SysUserConvert.java
+D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\dto\OrgOptionVO.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\dto\SysDeptAddDTO.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\dto\SysDeptQueryDTO.java
 D:\PersonalProject\Programmer\ufs\config-service\src\main\java\com\target\ydbank\config\org\dto\SysDeptUpdateDTO.java

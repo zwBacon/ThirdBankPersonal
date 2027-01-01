@@ -1,28 +1,35 @@
 <script setup lang="ts">
 /**
- * 产品文件管理（《产品中心》11.7、R-028、R-031、R-032）。
+ * 产品文件管理（《产品中心》11.7、R-026、R-028、R-031、R-032）。
  *
- * 页面职责：
- * 1. 按产品维度查看审批单与产品附件：文件类型 / 版本状态 / 附件编码筛选；
- * 2. 一键生成全部附件与单附件生成均为异步批次，创建批次后每 2 秒轮询进度，批次结束后刷新列表；
- * 3. 批次明细可查看并续生成失败明细；支持按批次 ID 查询；
- * 4. 附件上传走预签名直传（presign → PUT → 登记元信息），预览 / 下载使用预签名地址打开；
- * 5. 被审批引用的文件（refFlag=1）不可删除，删除按钮禁用并提示。
+ * 页面主体是「该产品应有哪些文件」的清单：后端按审批单与产品类型附件清单逐行返回，
+ * 尚未生成的文件同样成行并标注为未生成；生成、上传、预览、下载、重新生成、删除与版本记录
+ * 全部收敛在行内图标操作中，用户不离开清单即可完成对任一文件的全部操作。
+ *
+ * 生成与上传沿用发行信息补充的批次机制（R-028），批次结果弹窗展示并轮询进度；
+ * 附件仅在发行信息完整后可生成或上传（R-026），被审批引用的文件不可删除（R-032），
+ * 可操作项由后端按规则判定后下发（canGenerate / canUpload / canDelete 等），前端只做显隐与提示。
  */
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ledgerApi, type ProductVO } from '@/productservice/api/ledger'
-import { productFileApi, type GenBatchVO, type ProductFileVO } from '@/productservice/api/productfile'
+import {
+  productFileApi,
+  type GenBatchVO,
+  type ProductFileCatalog,
+  type ProductFileCatalogItem,
+  type ProductFileVO,
+} from '@/productservice/api/productfile'
 import { GEN_BATCH_STATUS_LABELS, isBatchFinished } from '@/productservice/constant/product'
 import { platformFileApi } from '@/common/api/file'
 import StandardListPage from '@/common/templates/StandardListPage.vue'
 import {
   YdConfirmDialog,
   YdDialog,
-  YdNumberInput,
   YdProgress,
   YdSelect,
   YdTag,
+  YdTooltip,
   type SelectOption,
   type SelectValue,
 } from '@/common/components'
@@ -39,9 +46,16 @@ const FILE_TYPE_OPTIONS: SelectOption[] = [
 ]
 
 const FILE_STATUS_OPTIONS: SelectOption[] = [
-  { label: '当前版本', value: 'ENABLED' },
-  { label: '历史版本', value: 'HISTORY' },
+  { label: '未生成', value: 'NOT_GENERATED' },
+  { label: '已生成', value: 'GENERATED' },
+  { label: '已上传', value: 'UPLOADED' },
 ]
+
+const FILE_STATUS_LABELS: Record<string, string> = {
+  NOT_GENERATED: '未生成',
+  GENERATED: '已生成',
+  UPLOADED: '已上传',
+}
 
 const FILE_TYPE_LABELS: Record<string, string> = {
   APPROVAL: '审批单',
@@ -63,8 +77,8 @@ const GEN_DETAIL_STATUS_LABELS: Record<string, string> = {
 
 const route = useRoute()
 
-/* ==================== 产品与查询条件 ==================== */
-const productId = ref<number | null>(route.query.productId ? Number(route.query.productId) : null)
+/* ==================== 产品与筛选条件 ==================== */
+const productId = ref<string | null>(route.query.productId ? String(route.query.productId) : null)
 const selectorValue = ref<SelectValue | null>(productId.value)
 const products = ref<ProductVO[]>([])
 
@@ -72,74 +86,61 @@ const productOptions = computed<SelectOption[]>(() =>
   products.value.map((item) => ({ label: `${item.prodName}（${item.prodCode}）`, value: item.id })),
 )
 
-const currentProduct = computed(() => products.value.find((item) => item.id === productId.value) ?? null)
-
-const query = reactive({
+const filter = reactive({
   fileType: null as SelectValue | null,
   status: null as SelectValue | null,
-  fileCode: '',
-  pageNum: 1,
-  pageSize: 10,
 })
 
 const loading = ref(false)
-const rows = ref<ProductFileVO[]>([])
-const total = ref(0)
+const catalog = ref<ProductFileCatalog | null>(null)
 
-/** 附件编码候选：取当前列表已出现的附件编码，用于生成 / 上传时选择 */
-const attachCodeOptions = computed<string[]>(() => {
-  const codes = rows.value.map((item) => item.attachCode).filter((code): code is string => Boolean(code))
-  return Array.from(new Set(codes))
+/** 清单行：筛选条件只作用于已下发的行，状态与可操作项始终以后端判定为准 */
+const rows = computed<ProductFileCatalogItem[]>(() => {
+  const items = catalog.value?.items ?? []
+  return items.filter((item) => {
+    if (filter.fileType !== null && item.fileType !== String(filter.fileType)) return false
+    if (filter.status !== null && item.status !== String(filter.status)) return false
+    return true
+  })
 })
+
+const currentProduct = computed(
+  () => catalog.value ?? products.value.find((item) => item.id === productId.value) ?? null,
+)
+
+function statusLabel(status: string | null): string {
+  return status === null ? '—' : FILE_STATUS_LABELS[status] ?? status
+}
+
+function statusTagType(status: string): 'default' | 'success' | 'info' {
+  if (status === 'GENERATED') return 'success'
+  if (status === 'UPLOADED') return 'info'
+  return 'default'
+}
 
 async function load() {
   if (productId.value === null) {
-    rows.value = []
-    total.value = 0
+    catalog.value = null
     return
   }
   loading.value = true
   try {
-    const page = await productFileApi.page({
-      productId: productId.value,
-      fileType: query.fileType === null ? undefined : String(query.fileType),
-      fileCode: query.fileCode || undefined,
-      status: query.status === null ? undefined : String(query.status),
-      pageNum: query.pageNum,
-      pageSize: query.pageSize,
-    })
-    rows.value = page.records
-    total.value = page.total
+    catalog.value = await productFileApi.catalog(productId.value)
   } finally {
     loading.value = false
   }
 }
 
 async function handleProductChange() {
-  productId.value = selectorValue.value === null ? null : Number(selectorValue.value)
-  query.pageNum = 1
+  productId.value = selectorValue.value === null ? null : String(selectorValue.value)
   stopPolling()
   batch.value = null
   await load()
 }
 
-function handleSearch() {
-  query.pageNum = 1
-  load()
-}
-
 function handleReset() {
-  query.fileType = null
-  query.status = null
-  query.fileCode = ''
-  query.pageNum = 1
-  load()
-}
-
-function handlePageChange(pageNum: number, pageSize: number) {
-  query.pageNum = pageNum
-  query.pageSize = pageSize
-  load()
+  filter.fileType = null
+  filter.status = null
 }
 
 /* ==================== 生成批次与轮询 ==================== */
@@ -176,7 +177,7 @@ function startPolling() {
   }, 2000)
 }
 
-/** 批次结果统一落地：未结束时开启轮询，已结束直接刷新列表 */
+/** 批次结果统一落地：未结束时开启轮询，已结束直接刷新清单 */
 async function applyBatch(result: GenBatchVO) {
   batch.value = result
   batchVisible.value = true
@@ -200,67 +201,21 @@ async function retryBatch() {
   startPolling()
 }
 
-/* ==================== 单附件生成 ==================== */
-const generateVisible = ref(false)
-const generateCode = ref('')
-const generating = ref(false)
-
-function openGenerate() {
-  generateCode.value = ''
-  generateVisible.value = true
-}
-
-async function handleGenerate() {
+/* ==================== 行内生成 ==================== */
+async function generateOne(row: ProductFileCatalogItem) {
   const pid = productId.value
-  if (pid === null) return
-  if (!generateCode.value) {
-    message.warning('请输入或选择附件编码')
-    return
-  }
-  generating.value = true
-  try {
-    await applyBatch(await productFileApi.generate(pid, generateCode.value))
-    generateVisible.value = false
-  } finally {
-    generating.value = false
-  }
+  if (pid === null || !row.canGenerate || row.attachCode === null) return
+  await applyBatch(await productFileApi.generate(pid, row.attachCode))
 }
 
-/* ==================== 批次查询 ==================== */
-const batchQueryVisible = ref(false)
-const batchQueryId = ref<number | null>(null)
-const batchQuerying = ref(false)
-
-function openBatchQuery() {
-  batchQueryId.value = null
-  batchQueryVisible.value = true
-}
-
-async function handleBatchQuery() {
-  const pid = productId.value
-  if (pid === null) return
-  if (batchQueryId.value === null) {
-    message.warning('请输入生成批次 ID')
-    return
-  }
-  batchQuerying.value = true
-  try {
-    const result = await productFileApi.batch(pid, batchQueryId.value)
-    batchQueryVisible.value = false
-    await applyBatch(result)
-  } finally {
-    batchQuerying.value = false
-  }
-}
-
-/* ==================== 附件上传 ==================== */
+/* ==================== 行内上传 ==================== */
 const uploadVisible = ref(false)
-const uploadCode = ref('')
+const uploadTarget = ref<ProductFileCatalogItem | null>(null)
 const uploadFile = ref<File | null>(null)
 const uploading = ref(false)
 
-function openUpload() {
-  uploadCode.value = ''
+function openUpload(row: ProductFileCatalogItem) {
+  uploadTarget.value = row
   uploadFile.value = null
   uploadVisible.value = true
 }
@@ -273,11 +228,8 @@ function handleUploadFileChange(event: Event) {
 /** 预签名直传对象存储后登记附件元信息（R-031） */
 async function handleUpload() {
   const pid = productId.value
-  if (pid === null) return
-  if (!uploadCode.value) {
-    message.warning('请输入附件编码')
-    return
-  }
+  const target = uploadTarget.value
+  if (pid === null || target === null || target.attachCode === null) return
   const file = uploadFile.value
   if (file === null) {
     message.warning('请选择上传文件')
@@ -288,15 +240,15 @@ async function handleUpload() {
     const presign = await platformFileApi.presignUpload({
       fileName: file.name,
       bizType: UPLOAD_BIZ_TYPE,
-      bizId: String(pid),
+      bizId: pid,
     })
     await fetch(presign.url, { method: 'PUT', body: file })
     await productFileApi.upload(pid, {
-      attachCode: uploadCode.value,
+      attachCode: target.attachCode,
       fileName: file.name,
       storageBucket: presign.bucket,
       storagePath: presign.objectName,
-      sizeBytes: file.size,
+      sizeBytes: String(file.size),
       mimeType: file.type || undefined,
     })
     message.success('附件已上传')
@@ -307,44 +259,96 @@ async function handleUpload() {
   }
 }
 
-/* ==================== 行内操作 ==================== */
-async function openFile(row: ProductFileVO, mode: 'preview' | 'download') {
+/* ==================== 行内预览、下载、重新生成、删除 ==================== */
+async function openFile(recordId: string | null, mode: 'preview' | 'download') {
   const pid = productId.value
-  if (pid === null) return
+  if (pid === null || recordId === null) return
   const url =
     mode === 'preview'
-      ? await productFileApi.preview(pid, row.id)
-      : await productFileApi.download(pid, row.id)
+      ? await productFileApi.preview(pid, recordId)
+      : await productFileApi.download(pid, recordId)
   openPresigned(url)
 }
 
-function remove(row: ProductFileVO) {
+function regenerate(row: ProductFileCatalogItem) {
   const pid = productId.value
-  if (pid === null) return
-  if (row.refFlag === 1) {
-    message.warning('该文件已被审批单引用，不可删除')
+  const recordId = row.fileRecordId
+  if (pid === null || recordId === null || !row.canRegenerate) return
+  askConfirm(
+    '重新生成文件',
+    `确认重新生成「${row.fileName}」？同名文件将生成新版本，历史版本保留。`,
+    false,
+    async () => {
+      const fileId = await productFileApi.regenerate(pid, recordId)
+      message.success(`已重新生成，新文件 ID ${fileId}`)
+      await load()
+    },
+  )
+}
+
+function remove(row: ProductFileCatalogItem) {
+  const pid = productId.value
+  const recordId = row.fileRecordId
+  if (pid === null || recordId === null) return
+  if (!row.canDelete) {
+    message.warning(row.refFlag === 1 ? '该文件已被审批单引用，不可删除' : '该文件不可删除')
     return
   }
-  askConfirm('删除文件', `确认删除文件「${row.fileName}」？删除后不可恢复。`, true, async () => {
-    await productFileApi.remove(pid, row.id)
+  askConfirm('删除文件', `确认删除「${row.fileName}」的当前版本？历史版本保留。`, true, async () => {
+    await productFileApi.remove(pid, recordId)
     message.success('文件已删除')
     await load()
   })
 }
 
-function regenerate(row: ProductFileVO) {
+/* ==================== 版本记录 ==================== */
+const versionVisible = ref(false)
+const versionTarget = ref<ProductFileCatalogItem | null>(null)
+const versionRows = ref<ProductFileVO[]>([])
+const versionLoading = ref(false)
+
+async function openVersions(row: ProductFileCatalogItem) {
   const pid = productId.value
   if (pid === null) return
-  askConfirm(
-    '重新生成文件',
-    `确认重新生成文件「${row.fileName}」？将生成新版本，历史版本保留。`,
-    false,
-    async () => {
-      const fileId = await productFileApi.regenerate(pid, row.id)
-      message.success(`已重新生成，新文件 ID ${fileId}`)
-      await load()
-    },
-  )
+  versionTarget.value = row
+  versionRows.value = []
+  versionVisible.value = true
+  versionLoading.value = true
+  try {
+    const page = await productFileApi.page({ productId: pid, fileCode: row.fileCode, pageNum: 1, pageSize: 50 })
+    versionRows.value = page.records
+  } finally {
+    versionLoading.value = false
+  }
+}
+
+/* ==================== 批次查询 ==================== */
+const batchQueryVisible = ref(false)
+/** 批次 ID 为后端雪花 ID，以文本录入，按字符串传递 */
+const batchQueryId = ref<string | null>(null)
+const batchQuerying = ref(false)
+
+function openBatchQuery() {
+  batchQueryId.value = null
+  batchQueryVisible.value = true
+}
+
+async function handleBatchQuery() {
+  const pid = productId.value
+  const batchId = batchQueryId.value
+  if (pid === null) return
+  if (!batchId) {
+    message.warning('请输入生成批次 ID')
+    return
+  }
+  batchQuerying.value = true
+  try {
+    const result = await productFileApi.batch(pid, batchId)
+    batchQueryVisible.value = false
+    await applyBatch(result)
+  } finally {
+    batchQuerying.value = false
+  }
 }
 
 /* ==================== 确认弹窗 ==================== */
@@ -374,6 +378,24 @@ async function handleConfirm() {
   }
 }
 
+/** 行内图标按钮提示：不可操作时优先展示后端下发的受限原因 */
+function generateTip(row: ProductFileCatalogItem): string {
+  return row.canGenerate ? '生成文件' : row.blockedReason ?? '当前不可生成'
+}
+
+function uploadTip(row: ProductFileCatalogItem): string {
+  return row.canUpload ? '上传文件' : row.blockedReason ?? '当前不可上传'
+}
+
+function regenerateTip(row: ProductFileCatalogItem): string {
+  return row.canRegenerate ? '重新生成（生成新版本）' : row.blockedReason ?? '当前不可重新生成'
+}
+
+function deleteTip(row: ProductFileCatalogItem): string {
+  if (row.canDelete) return '删除当前版本'
+  return row.refFlag === 1 ? '已被审批单引用，不可删除' : '无可删除文件'
+}
+
 onMounted(async () => {
   const page = await ledgerApi.page({ pageNum: 1, pageSize: 200 })
   products.value = page.records
@@ -389,7 +411,7 @@ onUnmounted(stopPolling)
       <div>
         <h2 class="yd-file__title">产品文件管理</h2>
         <p class="yd-file__desc">
-          审批单与产品附件统一管理；一键生成附件为异步批次，可查看批次明细并续生成；被审批引用的文件不可删除。
+          清单按产品列示应有文件（审批单与产品附件），未生成的文件同样成行；生成、上传、预览、下载、重新生成与删除均在行内完成。
         </p>
       </div>
       <div class="yd-file__selector">
@@ -403,143 +425,261 @@ onUnmounted(stopPolling)
     </section>
 
     <StandardListPage
-      :title="currentProduct ? `${currentProduct.prodName}（${currentProduct.prodCode}）` : '产品文件'"
-      :total="total"
-      :page-num="query.pageNum"
-      :page-size="query.pageSize"
+      :title="currentProduct ? `${currentProduct.prodName}（${currentProduct.prodCode}）` : '产品文件清单'"
+      :total="rows.length"
       :loading="loading"
-      @search="handleSearch"
+      :show-pagination="false"
+      @search="load"
       @reset="handleReset"
-      @page-change="handlePageChange"
     >
       <template #query>
         <label class="yd-field">
           <span class="yd-field__label">文件类型</span>
-          <YdSelect v-model="query.fileType" :options="FILE_TYPE_OPTIONS" clearable placeholder="全部" />
+          <YdSelect v-model="filter.fileType" :options="FILE_TYPE_OPTIONS" clearable placeholder="全部" />
         </label>
         <label class="yd-field">
-          <span class="yd-field__label">版本状态</span>
-          <YdSelect v-model="query.status" :options="FILE_STATUS_OPTIONS" clearable placeholder="全部" />
-        </label>
-        <label class="yd-field">
-          <span class="yd-field__label">附件编码</span>
-          <input v-model="query.fileCode" class="yd-control" placeholder="按附件编码精确匹配" />
+          <span class="yd-field__label">文件状态</span>
+          <YdSelect v-model="filter.status" :options="FILE_STATUS_OPTIONS" clearable placeholder="全部" />
         </label>
       </template>
 
       <template #actions>
-        <button
-          v-permission="'PRODUCT_FILE_GENERATE'"
-          type="button"
-          class="yd-btn"
-          :disabled="productId === null"
-          @click="openGenerate"
-        >
-          单附件生成
-        </button>
-        <button
-          v-permission="'PRODUCT_FILE_GENERATE_ALL'"
-          type="button"
-          class="yd-btn yd-btn--primary"
-          :disabled="productId === null"
-          @click="generateAll"
-        >
-          一键生成全部附件
-        </button>
-        <button
-          v-permission="'PRODUCT_FILE_UPLOAD'"
-          type="button"
-          class="yd-btn"
-          :disabled="productId === null"
-          @click="openUpload"
-        >
-          上传文件
-        </button>
-        <button
-          v-permission="'PRODUCT_FILE_BATCH_QUERY'"
-          type="button"
-          class="yd-btn"
-          :disabled="productId === null"
-          @click="openBatchQuery"
-        >
-          批次查询
-        </button>
+        <YdTooltip content="一键生成全部附件">
+          <button
+            v-permission="'PRODUCT_FILE_GENERATE_ALL'"
+            type="button"
+            class="yd-btn yd-btn--primary yd-btn--sm is-icon-only"
+            :disabled="productId === null"
+            aria-label="一键生成全部附件"
+            @click="generateAll"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path
+                d="M8 2l1.4 3.9L13.4 7 9.4 8.4 8 12.4 6.6 8.4 2.6 7l4-1.1L8 2z"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </YdTooltip>
+        <YdTooltip content="生成批次查询">
+          <button
+            v-permission="'PRODUCT_FILE_BATCH_QUERY'"
+            type="button"
+            class="yd-btn yd-btn--sm is-icon-only"
+            :disabled="productId === null"
+            aria-label="生成批次查询"
+            @click="openBatchQuery"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.2" stroke="currentColor" stroke-width="1.3" />
+              <path d="M10.2 10.2L13.5 13.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+            </svg>
+          </button>
+        </YdTooltip>
+        <YdTooltip content="刷新清单">
+          <button
+            type="button"
+            class="yd-btn yd-btn--sm is-icon-only"
+            :disabled="productId === null"
+            aria-label="刷新清单"
+            @click="load"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path
+                d="M13 8a5 5 0 11-2-4M13 2.5V6h-3.5"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </YdTooltip>
       </template>
 
       <template #table>
         <table class="yd-table">
           <thead>
             <tr>
-              <th>文件编码</th>
-              <th>文件名称</th>
-              <th>文件类型</th>
-              <th>来源</th>
-              <th>附件编码</th>
-              <th>版本</th>
+              <th>文件</th>
+              <th>类型</th>
+              <th>必需</th>
               <th>状态</th>
+              <th>版本</th>
+              <th>来源</th>
               <th>引用</th>
               <th>更新时间</th>
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.id">
-              <td>{{ row.fileCode }}</td>
-              <td>{{ row.fileName }}</td>
-              <td>{{ FILE_TYPE_LABELS[row.fileType] ?? row.fileType }}</td>
-              <td>{{ SOURCE_TYPE_LABELS[row.sourceType] ?? row.sourceType }}</td>
-              <td>{{ row.attachCode ?? '—' }}</td>
-              <td>{{ row.versionNo }}</td>
+            <tr v-for="row in rows" :key="row.rowKey">
               <td>
-                <YdTag
-                  :text="FILE_STATUS_OPTIONS.find((item) => item.value === row.status)?.label ?? row.status"
-                  :type="row.status === 'ENABLED' ? 'success' : 'default'"
-                />
+                <div class="yd-file__name">{{ row.fileName }}</div>
+                <div class="yd-file__sub">
+                  {{ row.fileType === 'APPROVAL' ? row.fileCode : `附件编码 ${row.attachCode}` }}
+                </div>
+              </td>
+              <td>{{ FILE_TYPE_LABELS[row.fileType] ?? row.fileType }}</td>
+              <td>{{ row.requiredFlag === 1 ? '必需' : '可选' }}</td>
+              <td>
+                <YdTag :text="statusLabel(row.status)" :type="statusTagType(row.status)" />
               </td>
               <td>
-                <YdTag :text="row.refFlag === 1 ? '审批引用' : '未引用'" :type="row.refFlag === 1 ? 'warning' : 'default'" />
+                <span v-if="row.versionNo > 0">v{{ row.versionNo }}</span>
+                <span v-else class="yd-file__muted">—</span>
+                <span v-if="row.versionCount > 0" class="yd-file__muted">（共 {{ row.versionCount }} 版）</span>
+              </td>
+              <td>{{ row.sourceType === null ? '—' : SOURCE_TYPE_LABELS[row.sourceType] ?? row.sourceType }}</td>
+              <td>
+                <YdTag
+                  :text="row.refFlag === 1 ? '审批引用' : '未引用'"
+                  :type="row.refFlag === 1 ? 'warning' : 'default'"
+                  size="small"
+                />
               </td>
               <td>{{ formatDateTime(row.updateTime) }}</td>
               <td class="yd-file__row-actions">
-                <button
-                  v-permission="'PRODUCT_FILE_PREVIEW'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
-                  @click="openFile(row, 'preview')"
-                >
-                  预览
-                </button>
-                <button
-                  v-permission="'PRODUCT_FILE_DOWNLOAD'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
-                  @click="openFile(row, 'download')"
-                >
-                  下载
-                </button>
-                <button
-                  v-permission="'PRODUCT_FILE_REGENERATE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
-                  @click="regenerate(row)"
-                >
-                  重新生成
-                </button>
-                <button
-                  v-permission="'PRODUCT_FILE_DELETE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
-                  :disabled="row.refFlag === 1"
-                  :title="row.refFlag === 1 ? '已被审批单引用，不可删除' : ''"
-                  @click="remove(row)"
-                >
-                  删除
-                </button>
+                <YdTooltip v-if="row.fileType === 'ATTACHMENT'" :content="generateTip(row)">
+                  <button
+                    v-permission="'PRODUCT_FILE_GENERATE'"
+                    type="button"
+                    class="yd-btn yd-btn--sm is-icon-only"
+                    :disabled="!row.canGenerate"
+                    aria-label="生成文件"
+                    @click="generateOne(row)"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                      <path
+                        d="M8 2l1.4 3.9L13.4 7 9.4 8.4 8 12.4 6.6 8.4 2.6 7l4-1.1L8 2z"
+                        stroke="currentColor"
+                        stroke-width="1.3"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </YdTooltip>
+                <YdTooltip v-if="row.fileType === 'ATTACHMENT'" :content="uploadTip(row)">
+                  <button
+                    v-permission="'PRODUCT_FILE_UPLOAD'"
+                    type="button"
+                    class="yd-btn yd-btn--sm is-icon-only"
+                    :disabled="!row.canUpload"
+                    aria-label="上传文件"
+                    @click="openUpload(row)"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                      <path
+                        d="M8 11V3M5 6l3-3 3 3M3 13h10"
+                        stroke="currentColor"
+                        stroke-width="1.3"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </YdTooltip>
+                <YdTooltip :content="row.canPreview ? '预览文件' : '暂无可预览文件'">
+                  <button
+                    v-permission="'PRODUCT_FILE_PREVIEW'"
+                    type="button"
+                    class="yd-btn yd-btn--sm is-icon-only"
+                    :disabled="!row.canPreview"
+                    aria-label="预览文件"
+                    @click="openFile(row.fileRecordId, 'preview')"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                      <path
+                        d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z"
+                        stroke="currentColor"
+                        stroke-width="1.3"
+                        stroke-linejoin="round"
+                      />
+                      <circle cx="8" cy="8" r="1.8" stroke="currentColor" stroke-width="1.3" />
+                    </svg>
+                  </button>
+                </YdTooltip>
+                <YdTooltip :content="row.canDownload ? '下载文件' : '暂无可下载文件'">
+                  <button
+                    v-permission="'PRODUCT_FILE_DOWNLOAD'"
+                    type="button"
+                    class="yd-btn yd-btn--sm is-icon-only"
+                    :disabled="!row.canDownload"
+                    aria-label="下载文件"
+                    @click="openFile(row.fileRecordId, 'download')"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                      <path
+                        d="M8 3v8M5 8l3 3 3-3M3 13h10"
+                        stroke="currentColor"
+                        stroke-width="1.3"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </YdTooltip>
+                <YdTooltip v-if="row.fileType === 'ATTACHMENT' && row.generableFlag === 1" :content="regenerateTip(row)">
+                  <button
+                    v-permission="'PRODUCT_FILE_REGENERATE'"
+                    type="button"
+                    class="yd-btn yd-btn--sm is-icon-only"
+                    :disabled="!row.canRegenerate"
+                    aria-label="重新生成文件"
+                    @click="regenerate(row)"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                      <path
+                        d="M13 8a5 5 0 11-2-4M13 2.5V6h-3.5"
+                        stroke="currentColor"
+                        stroke-width="1.3"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </YdTooltip>
+                <YdTooltip v-if="row.versionCount > 0" content="版本记录">
+                  <button
+                    v-permission="'PRODUCT_FILE_LIST'"
+                    type="button"
+                    class="yd-btn yd-btn--sm is-icon-only"
+                    aria-label="版本记录"
+                    @click="openVersions(row)"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                      <circle cx="8" cy="8" r="5.4" stroke="currentColor" stroke-width="1.3" />
+                      <path d="M8 4.8V8l2.2 1.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </YdTooltip>
+                <YdTooltip v-if="row.fileRecordId !== null" :content="deleteTip(row)">
+                  <button
+                    v-permission="'PRODUCT_FILE_DELETE'"
+                    type="button"
+                    class="yd-btn yd-btn--sm yd-btn--danger is-icon-only"
+                    :disabled="!row.canDelete"
+                    aria-label="删除文件"
+                    @click="remove(row)"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                      <path
+                        d="M3 4h10M6 4V2.8h4V4M4.6 4l.6 9h5.6l.6-9M6.6 6.6v4.2M9.4 6.6v4.2"
+                        stroke="currentColor"
+                        stroke-width="1.3"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </YdTooltip>
               </td>
             </tr>
             <tr v-if="rows.length === 0">
-              <td colspan="10" class="yd-file__empty">
-                {{ productId === null ? '请先选择产品' : '暂无文件记录' }}
+              <td colspan="9" class="yd-file__empty">
+                {{ productId === null ? '请先选择产品' : '暂无文件' }}
               </td>
             </tr>
           </tbody>
@@ -612,46 +752,17 @@ onUnmounted(stopPolling)
       </div>
     </YdDialog>
 
-    <YdDialog v-model:visible="generateVisible" title="单附件生成" :width="560" :show-footer="false">
-      <div class="yd-form-grid">
-        <label class="yd-field">
-          <span class="yd-field__label">附件编码<span class="yd-field__required">*</span></span>
-          <input
-            v-model="generateCode"
-            class="yd-control"
-            list="yd-file-attach-codes"
-            placeholder="输入或选择附件编码"
-          />
-          <datalist id="yd-file-attach-codes">
-            <option v-for="code in attachCodeOptions" :key="code" :value="code" />
-          </datalist>
-          <span class="yd-field__desc">下拉候选来自当前列表已出现的附件编码</span>
-        </label>
-      </div>
-      <div class="yd-file__actions">
-        <button type="button" class="yd-btn" @click="generateVisible = false">取消</button>
-        <button type="button" class="yd-btn yd-btn--primary" :disabled="generating" @click="handleGenerate">
-          {{ generating ? '提交中…' : '生成' }}
-        </button>
-      </div>
-    </YdDialog>
-
     <YdDialog v-model:visible="uploadVisible" title="上传产品文件" :width="600" :show-footer="false">
       <div class="yd-form-grid">
         <label class="yd-field">
-          <span class="yd-field__label">附件编码<span class="yd-field__required">*</span></span>
-          <input
-            v-model="uploadCode"
-            class="yd-control"
-            list="yd-file-upload-codes"
-            placeholder="输入或选择附件编码"
-          />
-          <datalist id="yd-file-upload-codes">
-            <option v-for="code in attachCodeOptions" :key="code" :value="code" />
-          </datalist>
+          <span class="yd-field__label">文件</span>
+          <input class="yd-control" :value="uploadTarget?.fileName ?? ''" readonly disabled />
+          <span class="yd-field__desc">
+            {{ uploadTarget?.attachName ?? '' }}（附件编码 {{ uploadTarget?.attachCode ?? '—' }}），上传后成为该文件新版本
+          </span>
         </label>
         <label class="yd-field">
-          <span class="yd-field__label">文件<span class="yd-field__required">*</span></span>
+          <span class="yd-field__label">选择文件<span class="yd-field__required">*</span></span>
           <input type="file" class="yd-control" :disabled="uploading" @change="handleUploadFileChange" />
           <span class="yd-field__desc">文件先直传对象存储，再登记附件元信息</span>
         </label>
@@ -664,11 +775,91 @@ onUnmounted(stopPolling)
       </div>
     </YdDialog>
 
+    <YdDialog
+      v-model:visible="versionVisible"
+      :title="versionTarget ? `版本记录：${versionTarget.fileName}` : '版本记录'"
+      :width="760"
+      :show-footer="false"
+    >
+      <table class="yd-table">
+        <thead>
+          <tr>
+            <th>版本</th>
+            <th>状态</th>
+            <th>来源</th>
+            <th>引用</th>
+            <th>文件名</th>
+            <th>更新时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="record in versionRows" :key="record.id">
+            <td>v{{ record.versionNo }}</td>
+            <td>
+              <YdTag
+                :text="record.status === 'ENABLED' ? '当前版本' : '历史版本'"
+                :type="record.status === 'ENABLED' ? 'success' : 'default'"
+                size="small"
+              />
+            </td>
+            <td>{{ SOURCE_TYPE_LABELS[record.sourceType] ?? record.sourceType }}</td>
+            <td>{{ record.refFlag === 1 ? '审批引用' : '未引用' }}</td>
+            <td>{{ record.fileName }}</td>
+            <td>{{ formatDateTime(record.updateTime) }}</td>
+            <td class="yd-file__row-actions">
+              <YdTooltip content="预览文件">
+                <button
+                  v-permission="'PRODUCT_FILE_PREVIEW'"
+                  type="button"
+                  class="yd-btn yd-btn--sm is-icon-only"
+                  aria-label="预览文件"
+                  @click="openFile(record.id, 'preview')"
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                    <path
+                      d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z"
+                      stroke="currentColor"
+                      stroke-width="1.3"
+                      stroke-linejoin="round"
+                    />
+                    <circle cx="8" cy="8" r="1.8" stroke="currentColor" stroke-width="1.3" />
+                  </svg>
+                </button>
+              </YdTooltip>
+              <YdTooltip content="下载文件">
+                <button
+                  v-permission="'PRODUCT_FILE_DOWNLOAD'"
+                  type="button"
+                  class="yd-btn yd-btn--sm is-icon-only"
+                  aria-label="下载文件"
+                  @click="openFile(record.id, 'download')"
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 3v8M5 8l3 3 3-3M3 13h10"
+                      stroke="currentColor"
+                      stroke-width="1.3"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              </YdTooltip>
+            </td>
+          </tr>
+          <tr v-if="versionRows.length === 0">
+            <td colspan="7" class="yd-file__empty">{{ versionLoading ? '加载中…' : '暂无版本记录' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </YdDialog>
+
     <YdDialog v-model:visible="batchQueryVisible" title="批次查询" :width="480" :show-footer="false">
       <div class="yd-form-grid">
         <label class="yd-field">
           <span class="yd-field__label">批次 ID<span class="yd-field__required">*</span></span>
-          <YdNumberInput v-model="batchQueryId" :min="1" placeholder="请输入生成批次 ID" />
+          <input v-model="batchQueryId" class="yd-control" placeholder="请输入生成批次 ID" />
         </label>
       </div>
       <div class="yd-file__actions">
@@ -720,11 +911,31 @@ onUnmounted(stopPolling)
   width: 300px;
 }
 
+.yd-file__name {
+  font-size: 13px;
+}
+
+.yd-file__sub {
+  margin-top: 2px;
+  color: var(--yd-text-tertiary);
+  font-size: 11px;
+}
+
+.yd-file__muted {
+  color: var(--yd-text-tertiary);
+  font-size: 12px;
+}
+
 .yd-file__row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
   white-space: nowrap;
+}
+
+/* 失效按钮不吞掉鼠标事件，保证 hover 时仍可通过外层 YdTooltip 展示受限原因 */
+.yd-file__row-actions button:disabled {
+  pointer-events: none;
 }
 
 .yd-file__empty {

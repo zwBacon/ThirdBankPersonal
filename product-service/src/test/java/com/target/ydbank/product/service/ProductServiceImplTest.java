@@ -23,6 +23,7 @@ import com.target.ydbank.product.mapper.PrdProductMapper;
 import com.target.ydbank.product.mapper.PrdTypeMapper;
 import com.target.ydbank.product.support.ProductApprovalGateway;
 import com.target.ydbank.product.support.ProductApprovalSynchronizer;
+import com.target.ydbank.product.support.ProductCodeGenerator;
 import com.target.ydbank.product.support.ProductConstants;
 import com.target.ydbank.product.support.ProductFileGateway;
 import com.target.ydbank.product.support.ProductFileRegistry;
@@ -95,6 +96,9 @@ class ProductServiceImplTest {
     private ProductApprovalSynchronizer productApprovalSynchronizer;
 
     @Mock
+    private ProductCodeGenerator productCodeGenerator;
+
+    @Mock
     private ProductFileGateway productFileGateway;
 
     @Mock
@@ -114,9 +118,11 @@ class ProductServiceImplTest {
     void setUp() {
         productService = new ProductServiceImpl(prdProductMapper, prdProductExtMapper, prdProductChannelMapper,
                 prdTypeMapper, prdFieldDefMapper, prdCatalogMapper, productConvert, productApprovalGateway,
-                productApprovalSynchronizer, productFileGateway, productFileRegistry, redisTemplate);
+                productApprovalSynchronizer, productCodeGenerator, productFileGateway, productFileRegistry,
+                redisTemplate);
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+        lenient().when(productCodeGenerator.next(anyString())).thenReturn("PDCD202612310001");
         UserContextHolder.set(USER_ID);
     }
 
@@ -126,21 +132,21 @@ class ProductServiceImplTest {
     }
 
     @Test
-    @DisplayName("R-024：新增草稿固化字段定义版本，扩展要素带分组与版本快照")
+    @DisplayName("R-023：新增草稿固化字段定义版本，扩展要素带分组与版本快照")
     void createDraftShouldSnapshotFieldVersion() {
         when(prdTypeMapper.selectById(TYPE_ID)).thenReturn(prodType(3));
-        when(prdProductMapper.countByProdCode("P001")).thenReturn(0L);
         when(prdFieldDefMapper.selectByTypeAndVersion(TYPE_ID, 3)).thenReturn(
                 List.of(fieldDef("prodName", "产品名称", "STRING", 1, 3),
                         fieldDef("minAmount", "起存金额", "AMOUNT", 1, 3)));
         when(prdProductExtMapper.updateValue(any(), anyString(), anyString(), any())).thenReturn(0);
 
-        Long productId = productService.createDraft(saveDTO("P001", fieldValue("minAmount", "1000.00")),
+        Long productId = productService.createDraft(saveDTO(fieldValue("minAmount", "1000.00")),
                 IDEMPOTENT_KEY);
 
         ArgumentCaptor<PrdProduct> productCaptor = ArgumentCaptor.forClass(PrdProduct.class);
         verify(prdProductMapper).insert(productCaptor.capture());
         assertEquals(productId, productCaptor.getValue().getId());
+        assertEquals("PDCD202612310001", productCaptor.getValue().getProdCode());
         assertEquals(3, productCaptor.getValue().getFieldVersion().intValue());
         assertEquals("CURRENT_DEPOSIT", productCaptor.getValue().getProdTypeCode());
         assertEquals("DRAFT", productCaptor.getValue().getProdStatus());
@@ -155,16 +161,19 @@ class ProductServiceImplTest {
     }
 
     @Test
-    @DisplayName("R-023：产品代码删除不释放，历史占用即拒绝重复")
-    void createDraftShouldRejectUsedProdCode() {
+    @DisplayName("R-023：产品代码由系统生成，历史占用同号时重取")
+    void createDraftShouldAllocateUnusedProdCode() {
         when(prdTypeMapper.selectById(TYPE_ID)).thenReturn(prodType(1));
-        when(prdProductMapper.countByProdCode("P001")).thenReturn(1L);
+        when(prdFieldDefMapper.selectByTypeAndVersion(TYPE_ID, 1)).thenReturn(List.of());
+        when(productCodeGenerator.next("CURRENT_DEPOSIT")).thenReturn("PDCD202612310001", "PDCD202612310002");
+        when(prdProductMapper.countByProdCode("PDCD202612310001")).thenReturn(1L);
+        when(prdProductMapper.countByProdCode("PDCD202612310002")).thenReturn(0L);
 
-        BizException exception = assertThrows(BizException.class,
-                () -> productService.createDraft(saveDTO("P001", null), IDEMPOTENT_KEY));
+        productService.createDraft(saveDTO(null), IDEMPOTENT_KEY);
 
-        assertEquals(ErrorCode.PRODUCT_CODE_DUPLICATED.getCode(), exception.getCode());
-        verify(prdProductMapper, never()).insert(any(PrdProduct.class));
+        ArgumentCaptor<PrdProduct> productCaptor = ArgumentCaptor.forClass(PrdProduct.class);
+        verify(prdProductMapper).insert(productCaptor.capture());
+        assertEquals("PDCD202612310002", productCaptor.getValue().getProdCode());
     }
 
     @Test
@@ -173,7 +182,7 @@ class ProductServiceImplTest {
         when(prdProductMapper.selectById(PRODUCT_ID)).thenReturn(product("DECLARE_PENDING"));
 
         BizException exception = assertThrows(BizException.class,
-                () -> productService.updateDraft(PRODUCT_ID, saveDTO("P001", null), IDEMPOTENT_KEY));
+                () -> productService.updateDraft(PRODUCT_ID, saveDTO(null), IDEMPOTENT_KEY));
 
         assertEquals(ErrorCode.PRODUCT_NOT_EDITABLE.getCode(), exception.getCode());
         verify(prdProductMapper, never()).updateById(any(PrdProduct.class));
@@ -187,7 +196,7 @@ class ProductServiceImplTest {
         when(prdProductMapper.selectById(PRODUCT_ID)).thenReturn(locked);
 
         BizException exception = assertThrows(BizException.class,
-                () -> productService.updateDraft(PRODUCT_ID, saveDTO("P001", null), IDEMPOTENT_KEY));
+                () -> productService.updateDraft(PRODUCT_ID, saveDTO(null), IDEMPOTENT_KEY));
 
         assertEquals(ErrorCode.PRODUCT_ISSUE_LOCKED.getCode(), exception.getCode());
         verify(prdProductMapper, never()).updateById(any(PrdProduct.class));
@@ -199,7 +208,7 @@ class ProductServiceImplTest {
         when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(false);
 
         BizException exception = assertThrows(BizException.class,
-                () -> productService.createDraft(saveDTO("P001", null), IDEMPOTENT_KEY));
+                () -> productService.createDraft(saveDTO(null), IDEMPOTENT_KEY));
 
         assertEquals(ErrorCode.IDEMPOTENT_CONFLICT.getCode(), exception.getCode());
         verify(prdProductMapper, never()).insert(any(PrdProduct.class));
@@ -417,10 +426,9 @@ class ProductServiceImplTest {
         return ext;
     }
 
-    private ProductSaveDTO saveDTO(String prodCode, ProductFieldValueDTO field) {
+    private ProductSaveDTO saveDTO(ProductFieldValueDTO field) {
         ProductSaveDTO dto = new ProductSaveDTO();
         dto.setProdTypeId(TYPE_ID);
-        dto.setProdCode(prodCode);
         dto.setProdName("活期宝");
         dto.setFields(field == null ? List.of() : List.of(field));
         return dto;

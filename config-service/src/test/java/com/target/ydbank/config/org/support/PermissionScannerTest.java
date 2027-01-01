@@ -5,6 +5,7 @@ import com.target.ydbank.config.org.mapper.SysMenuMapper;
 import com.target.ydbank.config.org.mapper.SysPermissionMapper;
 import com.target.ydbank.iam.core.Permission;
 import com.target.ydbank.iam.core.PermissionType;
+import com.target.ydbank.iam.core.contract.dto.PermissionDefinitionDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -132,6 +134,46 @@ class PermissionScannerTest {
         disabledScanner.run(null);
 
         verify(applicationContext, never()).getBean(anyString(), any(Class.class));
+    }
+
+    @Test
+    @DisplayName("外部服务注册：缺失权限码登记一次，已登记与重复权限码跳过")
+    void registerDefinitionsShouldRegisterMissingCodeOnce() {
+        PermissionDefinitionDTO create = definition("PRODUCT_DOC_TEMPLATE_CREATE", "文档模板上传", "CREATE");
+        PermissionDefinitionDTO duplicated = definition("PRODUCT_DOC_TEMPLATE_CREATE", "文档模板上传（重复定义）",
+                "CREATE");
+        PermissionDefinitionDTO existing = definition("PRODUCT_DOC_TEMPLATE_DELETE", "文档模板删除", "DELETE");
+        when(sysPermissionMapper.selectByPermCode("PRODUCT_DOC_TEMPLATE_CREATE")).thenReturn(null);
+        when(sysPermissionMapper.selectByPermCode("PRODUCT_DOC_TEMPLATE_DELETE")).thenReturn(new SysPermission());
+        when(sysMenuMapper.selectIdByMenuCode("PRODUCT_CONFIG_DOC_TEMPLATE")).thenReturn(3110L);
+
+        int registered = scanner.registerDefinitions(List.of(create, duplicated, existing));
+
+        assertEquals(1, registered);
+        ArgumentCaptor<SysPermission> captor = ArgumentCaptor.forClass(SysPermission.class);
+        verify(sysPermissionMapper, times(1)).insert(captor.capture());
+        SysPermission saved = captor.getValue();
+        assertEquals("PRODUCT_DOC_TEMPLATE_CREATE", saved.getPermCode());
+        assertEquals("CREATE", saved.getPermType());
+        assertEquals("PRODUCT", saved.getModuleCode());
+        assertEquals(3110L, saved.getMenuId());
+        assertEquals("ENABLED", saved.getStatus());
+    }
+
+    @Test
+    @DisplayName("外部服务注册：空清单不写库")
+    void registerDefinitionsShouldSkipEmptyList() {
+        assertEquals(0, scanner.registerDefinitions(List.of()));
+        verify(sysPermissionMapper, never()).insert(any(SysPermission.class));
+    }
+
+    private PermissionDefinitionDTO definition(String permCode, String permName, String permType) {
+        PermissionDefinitionDTO definition = new PermissionDefinitionDTO();
+        definition.setPermCode(permCode);
+        definition.setPermName(permName);
+        definition.setPermType(permType);
+        definition.setPageCode("PRODUCT_CONFIG_DOC_TEMPLATE");
+        return definition;
     }
 
     private RequestMappingInfo info() {

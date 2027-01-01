@@ -10,6 +10,8 @@ D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydban
 D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\service\ProductServiceImplTest.java
 D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\service\SaleProductServiceImplTest.java
 D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\service\ShelfServiceImplTest.java
+D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\support\ConfigProductFileGatewayTest.java
 D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\support\DocScriptExecutorTest.java
+D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\support\DocTemplateRendererTest.java
 D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\support\IssueCompletenessEngineTest.java
 D:\PersonalProject\Programmer\ufs\product-service\src\test\java\com\target\ydbank\product\support\ProductStateMachineTest.java

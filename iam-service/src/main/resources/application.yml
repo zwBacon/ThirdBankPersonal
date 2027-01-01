@@ -50,7 +50,7 @@ ydbank:
       # 与 gateway-service 共用的令牌签名密钥，不少于 32 字节，由 Nacos 或环境变量下发
       secret: ${JWT_SECRET:giqHGIBrNemmtRWT95zG6ATPcO//rUuZKny+XCW9u/8=}
       # accessToken 有效期 30 分钟（《安全与认证》7.3）
-      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:30m}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:100m}
       # refreshToken 有效期 7 天，存 Redis
       refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:7d}
       # 首登受限令牌有效期，仅可访问 /iam/change-password

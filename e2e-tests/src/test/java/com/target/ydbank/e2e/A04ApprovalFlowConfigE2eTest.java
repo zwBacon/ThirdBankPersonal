@@ -35,12 +35,13 @@ class A04ApprovalFlowConfigE2eTest extends E2eSupport {
         // R-015：同一模块同一业务类型仅允许一条启用中的模板
         long secondFlowId = E2eAssertions.assertOk(E2eApi.post(E2eApi.Scope.CONFIG,
                         "/config/platform/approval/flow",
-                        Map.of("flowName", "端到端-重复申报审批流", "bizType", BIZ_DECLARE),
+                        Map.of("flowName", "端到端-重复申报审批流", "bizType", BIZ_DECLARE,
+                                "moduleCode", PRODUCT),
                         adminToken(), E2eApi.idem(runId, "flowDup", "second")),
                 "R-015", "新增重复申报审批流模板").asLong();
         saveNodes(secondFlowId, approver);
         ApiResponse enableDuplicated = E2eApi.post(E2eApi.Scope.CONFIG,
-                "/config/platform/approval/flow/" + secondFlowId + "/enable", null, adminToken(),
+                "/config/platform/approval/flow/" + secondFlowId + "/enable?moduleCode=" + PRODUCT, null, adminToken(),
                 E2eApi.idem(runId, "flowDupEnable", secondFlowId));
         E2eAssertions.assertBizCode(enableDuplicated, 31021, "R-015",
                 "同模块同业务类型第二条启用模板必须拒绝");
@@ -48,7 +49,7 @@ class A04ApprovalFlowConfigE2eTest extends E2eSupport {
 
     private void assertThreeFixedNodes(long flowId, String flowLabel) {
         JsonNode detail = E2eAssertions.assertOk(E2eApi.get(E2eApi.Scope.CONFIG,
-                        "/config/platform/approval/flow/" + flowId, adminToken()),
+                        "/config/platform/approval/flow/" + flowId + "?moduleCode=" + PRODUCT, adminToken()),
                 "R-014", "查询" + flowLabel + "详情");
         JsonNode nodes = detail.path("nodes");
         E2eAssertions.assertEq(3, nodes.size(), "R-014", flowLabel + "必须保留固定三节点");
@@ -66,19 +67,21 @@ class A04ApprovalFlowConfigE2eTest extends E2eSupport {
     private void saveNodes(long flowId, long approverId) {
         String[] names = {"初审", "复审", "终审"};
         List<Map<String, Object>> nodes = new java.util.ArrayList<>();
-        for (String name : names) {
+        for (int i = 0; i < names.length; i++) {
             Map<String, Object> node = new LinkedHashMap<>();
-            node.put("nodeName", name);
+            node.put("nodeName", names[i]);
             node.put("resolverType", "SPECIFIED");
             node.put("approverId", approverId);
-            node.put("backStrategy", "PREV_NODE");
+            node.put("delegateUserId", DELEGATE_USER_ID);
+            node.put("backStrategy", i == 0 ? "TERMINATE" : "PREV_NODE");
             node.put("opinionRequired", 0);
             node.put("timeoutStrategy", "REMIND_BACK");
             node.put("timeoutWorkdays", 1);
             nodes.add(node);
         }
         E2eAssertions.assertOk(E2eApi.put(E2eApi.Scope.CONFIG,
-                        "/config/platform/approval/flow/" + flowId + "/nodes", Map.of("nodes", nodes),
+                        "/config/platform/approval/flow/" + flowId + "/nodes",
+                        Map.of("moduleCode", PRODUCT, "nodes", nodes),
                         adminToken(), E2eApi.idem(runId, "flowNodesDup", flowId)),
                 "R-014", "编排重复模板节点");
     }

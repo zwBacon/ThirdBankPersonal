@@ -15,8 +15,10 @@ com\target\ydbank\iam\core\GlobalExceptionHandler.class
 com\target\ydbank\iam\core\Permission.class
 com\target\ydbank\iam\core\BizException.class
 com\target\ydbank\iam\core\contract\dto\ConfigUserDTO.class
+com\target\ydbank\iam\core\LongToStringJacksonConfig.class
 com\target\ydbank\iam\core\ModuleContext$1.class
 com\target\ydbank\iam\core\BaseEntity.class
 com\target\ydbank\iam\core\contract\dto\ConfigMenuNodeDTO.class
+com\target\ydbank\iam\core\contract\dto\PermissionDefinitionDTO.class
 com\target\ydbank\iam\core\contract\dto\ApprovalSubmitCommand.class
 com\target\ydbank\iam\core\PermissionType.class

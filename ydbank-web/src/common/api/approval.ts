@@ -2,23 +2,29 @@
  * 平台审批能力接口（《平台能力》10.1-10.4）。
  * 契约来源：config-service 审批中心 Controller，前缀 /config/platform/approval。
  * 产品中心审批中心页面复用之，调用时携带 moduleCode=PRODUCT。
+ *
+ * ID 说明：后端 long/Long 统一以 JSON 字符串返回，本文件 ID 字段一律按 string 处理，
+ * 禁止再做数值转换（全局统一，不再使用 json-bigint 之类的局部方案）。
  */
 import type { PageResult } from '@/common/api/types'
 import { configApi } from '@/configservice/api/client'
 
 /** 审批节点 */
 export interface NodeVO {
-  id: number
+  id: string
   nodeCode: string
   nodeName: string
   nodeSeq: number
-  /** POSITION-按岗位解析 / SPECIFIED-指定人 */
   resolverType: string
-  orgId: number | null
-  deptId: number | null
-  positionId: number | null
-  approverId: number | null
-  delegateUserId: number | null
+  orgId: string | null
+  deptId: string | null
+  positionId: string | null
+  approverId: string | null
+  delegateUserId: string | null
+  delegateOrgId: string | null
+  delegateDeptId: string | null
+  delegatePositionId: string | null
+  backTargetNodeCode: string | null
   backStrategy: string | null
   opinionRequired: number | null
   timeoutStrategy: string | null
@@ -29,7 +35,7 @@ export interface NodeVO {
 
 /** 审批流模板 */
 export interface FlowVO {
-  id: number
+  id: string
   moduleCode: string
   flowCode: string
   flowName: string
@@ -58,19 +64,18 @@ export interface FlowQuery {
 
 /** 审批任务 */
 export interface TaskVO {
-  id: number
+  id: string
   moduleCode: string
-  instanceId: number
+  instanceId: string
   instanceNo: string
   title: string
   bizType: string
   bizNo: string | null
-  nodeId: number | null
+  nodeId: string | null
   nodeName: string
   nodeSeq: number | null
-  approverId: number | null
+  approverId: string | null
   approverName: string | null
-  /** NORMAL/IMPORTANT/URGENT */
   urgency: string | null
   status: string
   startTime: string | null
@@ -83,20 +88,20 @@ export interface TaskVO {
 
 /** 审批实例 */
 export interface InstanceVO {
-  id: number
+  id: string
   moduleCode: string
   instanceNo: string
-  flowId: number
+  flowId: string
   flowName: string
   bizType: string
   bizId: string
   bizNo: string | null
   title: string
   urgency: string | null
-  submitUserId: number | null
+  submitUserId: string | null
   submitUserName: string | null
   submitTime: string | null
-  currentNodeId: number | null
+  currentNodeId: string | null
   currentNodeName: string | null
   status: string
   timeoutCount: number | null
@@ -113,13 +118,13 @@ export interface InstanceDetailVO extends InstanceVO {
 
 /** 审批历史 */
 export interface HistoryVO {
-  id: number
-  instanceId: number
-  taskId: number | null
-  nodeId: number | null
+  id: string
+  instanceId: string
+  taskId: string | null
+  nodeId: string | null
   nodeName: string | null
   action: string
-  operatorId: number | null
+  operatorId: string | null
   operatorName: string | null
   opinion: string | null
   actionTime: string
@@ -128,11 +133,11 @@ export interface HistoryVO {
 
 /** 审批委托 */
 export interface DelegateVO {
-  id: number
+  id: string
   moduleCode: string
-  delegatorId: number | null
+  delegatorId: string | null
   delegatorName: string | null
-  delegateeId: number | null
+  delegateeId: string | null
   delegateeName: string | null
   bizType: string | null
   startDate: string
@@ -144,8 +149,8 @@ export interface DelegateVO {
 
 /** 委托新增请求 */
 export interface DelegateAdd {
-  delegatorId?: number | null
-  delegateeId: number
+  delegatorId?: string | null
+  delegateeId: string
   bizType?: string
   startDate: string
   endDate: string
@@ -181,12 +186,15 @@ export interface InstanceQuery {
 
 /** 超时统计 */
 export interface TimeoutStatVO {
-  total: number
-  items: { approverId: number; approverName: string | null; total: number }[]
+  /** 超时总量：后端 Long 统一字符串化 */
+  total: string
+  items: { approverId: string; approverName: string | null; total: string }[]
 }
 
 /** 审批流新增 / 修改请求 */
 export interface FlowAdd {
+  /** 目标模块编码：产品中心固定传 PRODUCT */
+  moduleCode?: string
   flowName: string
   bizType: string
   titleSuffix?: string | null
@@ -200,11 +208,15 @@ export interface FlowNodeSave {
   nodeCode?: string
   nodeName: string
   resolverType: string
-  orgId?: number | null
-  deptId?: number | null
-  positionId?: number | null
-  approverId?: number | null
-  delegateUserId?: number | null
+  orgId?: string | null
+  deptId?: string | null
+  positionId?: string | null
+  approverId?: string | null
+  delegateUserId?: string | null
+  delegateOrgId?: string | null
+  delegateDeptId?: string | null
+  delegatePositionId?: string | null
+  backTargetNodeCode?: string | null
   backStrategy?: string | null
   opinionRequired?: number | null
   timeoutStrategy?: string | null
@@ -213,72 +225,71 @@ export interface FlowNodeSave {
 }
 
 export const approvalFlowApi = {
-  /** 审批流模板清单 */
   list: (query: FlowQuery) => configApi.get<FlowVO[]>('/platform/approval/flow', query),
-  /** 模板详情与节点 */
-  detail: (flowId: number) => configApi.get<FlowDetailVO>(`/platform/approval/flow/${flowId}`),
-  /** 新增模板：自动创建固定三节点 */
-  add: (payload: FlowAdd) => configApi.post<number>('/platform/approval/flow', payload),
-  /** 修改模板基础信息 */
-  update: (flowId: number, payload: FlowAdd) =>
+
+  detail: (flowId: string, moduleCode?: string) =>
+    configApi.get<FlowDetailVO>(`/platform/approval/flow/${flowId}`, { moduleCode }),
+
+  add: (payload: FlowAdd) => configApi.post<string>('/platform/approval/flow', payload),
+
+  update: (flowId: string, payload: FlowAdd) =>
     configApi.put<void>(`/platform/approval/flow/${flowId}`, payload),
-  /** 节点编排：整体提交节点列表 */
-  saveNodes: (flowId: number, nodes: FlowNodeSave[]) =>
-    configApi.put<void>(`/platform/approval/flow/${flowId}/nodes`, { nodes }),
-  /** 启用模板 */
-  enable: (flowId: number) => configApi.post<void>(`/platform/approval/flow/${flowId}/enable`),
-  /** 停用模板 */
-  disable: (flowId: number) => configApi.post<void>(`/platform/approval/flow/${flowId}/disable`),
-  /** 复制模板 */
-  copy: (flowId: number) => configApi.post<number>(`/platform/approval/flow/${flowId}/copy`),
-  /** 删除模板 */
-  remove: (flowId: number) => configApi.delete<void>(`/platform/approval/flow/${flowId}`),
+
+  saveNodes: (flowId: string, nodes: FlowNodeSave[], moduleCode?: string) =>
+    configApi.put<void>(`/platform/approval/flow/${flowId}/nodes`, { moduleCode, nodes }),
+
+  enable: (flowId: string, moduleCode?: string) =>
+    configApi.post<void>(`/platform/approval/flow/${flowId}/enable`, null, {
+      params: { moduleCode },
+    }),
+
+  disable: (flowId: string, moduleCode?: string) =>
+    configApi.post<void>(`/platform/approval/flow/${flowId}/disable`, null, {
+      params: { moduleCode },
+    }),
+
+  copy: (flowId: string, moduleCode?: string) =>
+    configApi.post<string>(`/platform/approval/flow/${flowId}/copy`, null, {
+      params: { moduleCode },
+    }),
+
+  remove: (flowId: string, moduleCode?: string) =>
+    configApi.delete<void>(`/platform/approval/flow/${flowId}`, { params: { moduleCode } }),
 }
 
 export const approvalTaskApi = {
-  /** 待我审批任务分页 */
-  page: (query: TaskQuery) => configApi.get<PageResult<TaskVO>>('/platform/approval/task', query),
-  /** 我提交的实例分页 */
+  page: (query: TaskQuery) =>
+    configApi.get<PageResult<TaskVO>>('/platform/approval/task', query),
   submitted: (query: InstanceQuery) =>
     configApi.get<PageResult<InstanceVO>>('/platform/approval/task/submitted', query),
-  /** 菜单角标：当前用户待审批任务数（契约未声明模块入参，按需随查询参数携带） */
+  /** 待审批数量：后端 long 统一字符串化 */
   pendingCount: (moduleCode?: string) =>
-    configApi.get<number>('/platform/approval/task/pending-count', { moduleCode }),
-  /** 实例详情：含任务与审批历史 */
-  instance: (instanceId: number) =>
+    configApi.get<string>('/platform/approval/task/pending-count', { moduleCode }),
+  instance: (instanceId: string) =>
     configApi.get<InstanceDetailVO>(`/platform/approval/task/instances/${instanceId}`),
-  /** 审批历史 */
-  history: (instanceId: number) =>
+  history: (instanceId: string) =>
     configApi.get<HistoryVO[]>(`/platform/approval/task/instances/${instanceId}/history`),
-  /** 审批通过 */
-  approve: (taskId: number, opinion?: string) =>
+  approve: (taskId: string, opinion?: string) =>
     configApi.post<void>(`/platform/approval/task/${taskId}/approve`, { opinion }),
-  /** 审批拒绝 */
-  reject: (taskId: number, opinion: string) =>
+  reject: (taskId: string, opinion: string) =>
     configApi.post<void>(`/platform/approval/task/${taskId}/reject`, { opinion }),
-  /** 审批退回 */
-  returnBack: (taskId: number, opinion?: string) =>
+  returnBack: (taskId: string, opinion?: string) =>
     configApi.post<void>(`/platform/approval/task/${taskId}/return`, { opinion }),
-  /** 加签转办 */
-  transfer: (taskId: number, targetUserId: number, opinion?: string) =>
+  transfer: (taskId: string, targetUserId: string, opinion?: string) =>
     configApi.post<void>(`/platform/approval/task/${taskId}/transfer`, { targetUserId, opinion }),
-  /** 终止流程 */
-  terminate: (instanceId: number) =>
+  terminate: (instanceId: string) =>
     configApi.post<void>(`/platform/approval/task/instances/${instanceId}/terminate`),
-  /** 超时统计 */
   timeoutStatistics: (moduleCode?: string) =>
     configApi.get<TimeoutStatVO>('/platform/approval/task/timeout-statistics', { moduleCode }),
 }
 
 export const approvalDelegateApi = {
-  /** 委托清单 */
   list: (moduleCode?: string) =>
     configApi.get<DelegateVO[]>('/platform/approval/delegate', { moduleCode }),
-  /** 新增委托 */
-  add: (payload: DelegateAdd) => configApi.post<number>('/platform/approval/delegate', payload),
-  /** 修改委托期限与业务类型 */
-  update: (delegateId: number, payload: DelegateUpdate) =>
+  add: (payload: DelegateAdd) =>
+    configApi.post<string>('/platform/approval/delegate', payload),
+  update: (delegateId: string, payload: DelegateUpdate) =>
     configApi.put<void>(`/platform/approval/delegate/${delegateId}`, payload),
-  /** 撤销委托 */
-  revoke: (delegateId: number) => configApi.post<void>(`/platform/approval/delegate/${delegateId}/revoke`),
+  revoke: (delegateId: string) =>
+    configApi.post<void>(`/platform/approval/delegate/${delegateId}/revoke`),
 }

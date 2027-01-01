@@ -54,7 +54,7 @@ function clear() {
 <template>
   <details class="yd-multi" :class="{ 'is-disabled': disabled }">
     <summary class="yd-control yd-multi__summary" :class="`yd-control--${size}`">
-      <span class="yd-multi__text">{{ selectedLabels }}</span>
+      <span class="yd-multi__text" :class="{ 'is-placeholder': modelValue.length === 0 }">{{ selectedLabels }}</span>
       <button
         v-if="clearable && modelValue.length > 0 && !disabled"
         type="button"
@@ -111,6 +111,11 @@ function clear() {
   color: var(--yd-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 未选择时输入框内为灰色占位文案，占位文案不进入展开列表 */
+.yd-multi__text.is-placeholder {
+  color: var(--yd-text-tertiary);
 }
 
 .yd-multi__clear {

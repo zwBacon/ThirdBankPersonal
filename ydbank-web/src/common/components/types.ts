@@ -30,6 +30,11 @@ export interface SelectOption<V extends SelectValue = SelectValue> {
 export interface YdSelectProps {
   modelValue?: SelectValue | null
   options?: SelectOption[]
+  /**
+   * 未选择时的灰色占位文案。
+   * 占位文案只出现在输入框内，始终不会成为可选项；列表只包含 options 中的真实数据，
+   * 无可选数据时列表展示"暂无可选项"空状态。
+   */
   placeholder?: string
   disabled?: boolean
   clearable?: boolean
@@ -265,6 +270,62 @@ export interface YdEditButtonEmits {
   (e: 'click', event: MouseEvent): void
 }
 
+/* ==================== 表格行内图标按钮 ==================== */
+/**
+ * 列表"操作"列的图标语义。
+ *
+ * 约束（全局界面规范）：列表操作列一律使用纯图标按钮，文字说明只通过悬停提示给出，
+ * 不允许出现带文字的长按钮。
+ */
+export type ActionIconName =
+  | 'edit'
+  | 'delete'
+  | 'add'
+  | 'list'
+  | 'view'
+  | 'compare'
+  | 'change'
+  | 'toggle'
+  | 'grant'
+  | 'reset'
+  | 'sort-up'
+  | 'sort-down'
+  | 'copy'
+  | 'submit'
+  | 'approve'
+  | 'reject'
+  | 'return'
+  | 'transfer'
+  | 'revoke'
+  | 'trace'
+  | 'link'
+  | 'preview'
+  | 'download'
+  | 'upload'
+  | 'versions'
+  | 'classify'
+  | 'export'
+  | 'publish'
+  | 'offline'
+  | 'schedule'
+  | 'generate'
+  | 'regenerate'
+  | 'settings'
+
+export interface YdIconButtonProps {
+  /** 图标语义 */
+  icon: ActionIconName
+  /** 文字提示：悬停提示与无障碍名称，图标按钮必须提供 */
+  text: string
+  /** 视觉语义：danger 用于删除类，primary 用于主要动作 */
+  type?: 'default' | 'primary' | 'danger'
+  disabled?: boolean
+}
+
+export interface YdIconButtonEmits {
+  (e: 'click', event: MouseEvent): void
+}
+
 /* ==================== 金额输入框 ==================== */
 export interface YdAmountInputProps {
   /** 金额字符串，禁止使用 number 承载（decimal(20,2)） */
@@ -361,7 +422,8 @@ export interface YdCalendarEmits {
 export interface YdPaginationProps {
   pageNum?: number
   pageSize?: number
-  total?: number
+  /** 总条数：后端 long 字符串化，控件内部归一为数字参与页数换算 */
+  total?: number | string
   pageSizes?: number[]
   disabled?: boolean
   showTotal?: boolean

@@ -30,6 +30,13 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Jackson：LongToStringJacksonConfig 统一 long/Long 序列化为字符串 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- MyBatis-Plus：BaseEntity 注解、数据范围拦截器 -->
         <dependency>
             <groupId>com.baomidou</groupId>
@@ -54,6 +61,13 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <optional>true</optional>
+        </dependency>
+
+        <!-- 测试：验证全局 JSON 出口规约 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

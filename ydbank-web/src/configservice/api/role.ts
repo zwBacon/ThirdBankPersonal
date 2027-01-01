@@ -7,7 +7,7 @@ import { configApi } from './client'
 
 /** 角色视图 */
 export interface SysRoleVO {
-  id: number
+  id: string
   roleCode: string
   roleName: string
   /** SYSTEM-内置角色 / BUSINESS-业务角色 */
@@ -26,7 +26,7 @@ export interface SysRoleVO {
 /** 角色详情：基本信息与三部分授权 */
 export interface SysRoleDetail extends SysRoleVO {
   /** 页面可见：已授权菜单 ID */
-  menuIds: number[]
+  menuIds: string[]
   /** 接口权限：已授权权限码 */
   permissionCodes: string[]
   /** 模块范围：可管理模块编码 */
@@ -52,7 +52,7 @@ export interface SysRoleSave {
 
 /** 角色授权请求：三部分整体提交 */
 export interface SysRoleGrant {
-  menuIds: number[]
+  menuIds: string[]
   permissionCodes: string[]
   moduleCodes: string[]
 }
@@ -62,33 +62,33 @@ export interface SysPermissionOption {
   permCode: string
   permName: string
   permType: string
-  menuId: number | null
+  menuId: string | null
   menuName: string | null
   status: string
 }
 
 /** 按页面分组的权限码清单 */
 export interface SysPermissionGroup {
-  menuId: number | null
+  menuId: string | null
   menuName: string
   permissions: SysPermissionOption[]
 }
 
 export const roleApi = {
-  /** 新增角色，返回角色 ID */
-  add: (payload: SysRoleSave) => configApi.post<number>('/org/role', payload),
+  /** 新增角色，返回角色 ID（后端 Result<Long>，JSON 为字符串） */
+  add: (payload: SysRoleSave) => configApi.post<string>('/org/role', payload),
   /** 修改角色，角色编码不可修改 */
-  update: (roleId: number, payload: SysRoleSave) => configApi.put<void>(`/org/role/${roleId}`, payload),
+  update: (roleId: string, payload: SysRoleSave) => configApi.put<void>(`/org/role/${roleId}`, payload),
   /** 删除角色，被引用时仅可停用 */
-  remove: (roleId: number) => configApi.delete<void>(`/org/role/${roleId}`),
+  remove: (roleId: string) => configApi.delete<void>(`/org/role/${roleId}`),
   /** 启用角色 */
-  enable: (roleId: number) => configApi.post<void>(`/org/role/${roleId}/enable`),
+  enable: (roleId: string) => configApi.post<void>(`/org/role/${roleId}/enable`),
   /** 停用角色 */
-  disable: (roleId: number) => configApi.post<void>(`/org/role/${roleId}/disable`),
+  disable: (roleId: string) => configApi.post<void>(`/org/role/${roleId}/disable`),
   /** 授权：页面可见、接口权限、模块范围整体提交 */
-  grant: (roleId: number, payload: SysRoleGrant) => configApi.put<void>(`/org/role/${roleId}/grant`, payload),
+  grant: (roleId: string, payload: SysRoleGrant) => configApi.put<void>(`/org/role/${roleId}/grant`, payload),
   /** 角色详情（含三部分授权） */
-  detail: (roleId: number) => configApi.get<SysRoleDetail>(`/org/role/${roleId}`),
+  detail: (roleId: string) => configApi.get<SysRoleDetail>(`/org/role/${roleId}`),
   /** 分页查询角色 */
   page: (query: SysRoleQuery) => configApi.get<PageResult<SysRoleVO>>('/org/role', query),
   /** 权限码清单，按所属页面分组 */

@@ -12,9 +12,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 产品主表数据访问：基础 CRUD 由 {@link BaseMapper} 提供，另含产品代码全局唯一统计与状态条件更新。
+ * 产品主表数据访问：基础 CRUD 由 {@link BaseMapper} 提供，另含产品代码占用统计与状态条件更新。
  * <p>
- * 依据 R-023：产品代码删除不释放，代码唯一性统计不追加 {@code del_flag} 条件；
+ * 依据 R-023：产品代码由系统生成且删除不释放，代码占用统计不追加 {@code del_flag} 条件；
  * 状态流转使用条件更新，返回 0 即并发冲突（R-034）。
  */
 @Mapper
@@ -25,12 +25,6 @@ public interface PrdProductMapper extends BaseMapper<PrdProduct> {
      */
     @Select("SELECT COUNT(1) FROM prd_product WHERE prod_code = #{prodCode}")
     long countByProdCode(@Param("prodCode") String prodCode);
-
-    /**
-     * 统计除指定产品外的产品代码占用数，用于草稿态改码时的唯一性校验（R-023）。
-     */
-    @Select("SELECT COUNT(1) FROM prd_product WHERE prod_code = #{prodCode} AND id <> #{excludeId}")
-    long countByProdCodeExcluding(@Param("prodCode") String prodCode, @Param("excludeId") Long excludeId);
 
     /**
      * 状态条件更新：仅当当前状态等于旧值时更新；申报提交时同时落申报提交时间。

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.target.ydbank.product.dto.AttachmentGenerateDTO;
 import com.target.ydbank.product.dto.AttachmentUploadDTO;
 import com.target.ydbank.product.dto.GenBatchVO;
+import com.target.ydbank.product.dto.ProductFileCatalogVO;
 import com.target.ydbank.product.dto.ProductFileQueryDTO;
 import com.target.ydbank.product.dto.ProductFileVO;
 
@@ -14,6 +15,11 @@ import com.target.ydbank.product.dto.ProductFileVO;
  * 一键生成全部附件、版本管理、重新生成、生成批次查询。
  */
 public interface ProductFileService {
+
+    /**
+     * 产品文件清单：按产品列示全部应有文件（审批单与各附件类型），含尚未生成的行与可执行操作。
+     */
+    ProductFileCatalogVO catalog(Long productId);
 
     /**
      * 产品文件分页查询，支持按文件业务编码查询历史版本。

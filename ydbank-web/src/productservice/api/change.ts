@@ -17,8 +17,8 @@ export interface ChangeCompareItemVO {
 
 /** 变更版本视图 */
 export interface ChangeVersionVO {
-  id: number
-  productId: number
+  id: string
+  productId: string
   prodCode: string
   prodName: string
   versionNo: number
@@ -28,10 +28,10 @@ export interface ChangeVersionVO {
   /** DRAFT/APPROVING/EFFECTIVE/REJECTED */
   changeStatus: string
   effectiveDate: string | null
-  instanceId: number | null
+  instanceId: string | null
   instanceNo: string | null
   approvalStatus: string | null
-  createBy: number | null
+  createBy: string | null
   createTime: string
 }
 
@@ -43,7 +43,7 @@ export interface ChangeVersionDetailVO extends ChangeVersionVO {
 
 /** 变更前后值比对结果 */
 export interface ChangeCompareVO {
-  versionId: number
+  versionId: string
   versionNo: number
   changeStatus: string
   items: ChangeCompareItemVO[]
@@ -52,7 +52,7 @@ export interface ChangeCompareVO {
 
 /** 存量业务影响评估 */
 export interface ChangeImpactVO {
-  versionId: number
+  versionId: string
   criticalFields: string[]
   criticalFieldNames: string[]
   confirmRequired: boolean
@@ -61,7 +61,7 @@ export interface ChangeImpactVO {
 
 /** 变更历史查询条件 */
 export interface ChangeVersionQuery {
-  productId: number
+  productId: string
   changeStatus?: string
   pageNum?: number
   pageSize?: number
@@ -83,22 +83,22 @@ export interface ChangeItem {
 
 export const changeApi = {
   /** 发起变更：生成新版本草稿 */
-  initiate: (productId: number, payload: ChangeInitiate) =>
-    productApi.post<number>(`/change/${productId}`, payload),
+  initiate: (productId: string, payload: ChangeInitiate) =>
+    productApi.post<string>(`/change/${productId}`, payload),
   /** 填写变更项 */
-  saveItems: (versionId: number, items: ChangeItem[]) =>
+  saveItems: (versionId: string, items: ChangeItem[]) =>
     productApi.put<void>(`/change/${versionId}/items`, items),
   /** 变更前后值比对 */
-  compare: (versionId: number) => productApi.get<ChangeCompareVO>(`/change/${versionId}/compare`),
+  compare: (versionId: string) => productApi.get<ChangeCompareVO>(`/change/${versionId}/compare`),
   /** 存量业务影响评估 */
-  impact: (versionId: number) => productApi.get<ChangeImpactVO>(`/change/${versionId}/impact`),
+  impact: (versionId: string) => productApi.get<ChangeImpactVO>(`/change/${versionId}/impact`),
   /** 提交变更审批 */
-  submit: (versionId: number, confirmStockImpact?: boolean) =>
+  submit: (versionId: string, confirmStockImpact?: boolean) =>
     productApi.post<void>(`/change/${versionId}/submit`, { confirmStockImpact }),
   /** 变更历史分页查询 */
   page: (query: ChangeVersionQuery) => productApi.get<PageResult<ChangeVersionVO>>('/change', query),
   /** 变更版本详情 */
-  detail: (versionId: number) => productApi.get<ChangeVersionDetailVO>(`/change/${versionId}`),
+  detail: (versionId: string) => productApi.get<ChangeVersionDetailVO>(`/change/${versionId}`),
 }
 
 export type ChangeApi = typeof changeApi

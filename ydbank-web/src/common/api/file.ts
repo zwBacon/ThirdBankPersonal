@@ -8,14 +8,15 @@ import { configApi } from '@/configservice/api/client'
 
 /** 文件视图 */
 export interface FileVO {
-  id: number
+  id: string
   moduleCode: string
   fileCode: string
   fileName: string
   fileType: string | null
   fileSuffix: string | null
   mimeType: string | null
-  sizeBytes: number | null
+  /** 文件大小：后端 Long 统一字符串化，仅展示不做数值运算 */
+  sizeBytes: string | null
   storageBucket: string
   storagePath: string
   category: string | null
@@ -28,12 +29,12 @@ export interface FileVO {
 
 /** 文件版本 */
 export interface FileVersionVO {
-  id: number
+  id: string
   versionNo: number
   fileName: string
   storageBucket: string
   storagePath: string
-  sizeBytes: number | null
+  sizeBytes: string | null
   fileHash: string | null
   remark: string | null
   createTime: string
@@ -81,7 +82,7 @@ export const platformFileApi = {
   /** 分页查询文件 */
   page: (query: FileQuery) => configApi.get<PageResult<FileVO>>('/platform/file', query),
   /** 查询文件详情 */
-  detail: (fileId: number) => configApi.get<FileVO>(`/platform/file/${fileId}`),
+  detail: (fileId: string) => configApi.get<FileVO>(`/platform/file/${fileId}`),
   /** 上传文件：流式写入对象存储 */
   upload: (meta: FileUploadMeta, file: File) => {
     const form = new FormData()
@@ -95,17 +96,17 @@ export const platformFileApi = {
   presignUpload: (payload: FilePresignUpload) =>
     configApi.post<FilePresignVO>('/platform/file/presign-upload', payload),
   /** 生成预签名下载地址 */
-  presignDownload: (fileId: number) =>
+  presignDownload: (fileId: string) =>
     configApi.get<string>(`/platform/file/${fileId}/presign-download`),
   /** 预览文件：返回预签名地址 */
-  preview: (fileId: number) => configApi.get<FilePresignVO>(`/platform/file/${fileId}/preview`),
+  preview: (fileId: string) => configApi.get<FilePresignVO>(`/platform/file/${fileId}/preview`),
   /** 文件全部版本 */
-  versions: (fileId: number) => configApi.get<FileVersionVO[]>(`/platform/file/${fileId}/versions`),
+  versions: (fileId: string) => configApi.get<FileVersionVO[]>(`/platform/file/${fileId}/versions`),
   /** 归类/分档 */
-  classify: (fileId: number, category: string, remark?: string) =>
+  classify: (fileId: string, category: string, remark?: string) =>
     configApi.put<void>(`/platform/file/${fileId}/classify`, { category, remark }),
   /** 删除文件 */
-  remove: (fileId: number) => configApi.delete<void>(`/platform/file/${fileId}`),
+  remove: (fileId: string) => configApi.delete<void>(`/platform/file/${fileId}`),
   /** 下载地址：后端以流回传，前端按 fileId 直接请求 */
-  downloadUrl: (fileId: number) => `/config/platform/file/${fileId}/download`,
+  downloadUrl: (fileId: string) => `/config/platform/file/${fileId}/download`,
 }

@@ -12,6 +12,7 @@ import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdMultiSelect,
   YdRadioGroup,
   YdSelect,
@@ -38,8 +39,8 @@ const APPROVAL_OPTIONS: SelectOption[] = [
 ]
 
 const query = reactive({
-  orgId: null as SelectValue | null,
-  deptId: null as SelectValue | null,
+  orgId: null as string | null,
+  deptId: null as string | null,
   username: '',
   realName: '',
   status: null as SelectValue | null,
@@ -49,7 +50,8 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<SysUserVO[]>([])
-const total = ref(0)
+/** 总条数：后端 long 字符串化 */
+const total = ref<string>('0')
 
 const orgs = ref<SysOrgVO[]>([])
 const queryDepts = ref<SysDeptVO[]>([])
@@ -85,7 +87,7 @@ async function loadOrgs() {
   orgs.value = await orgApi.tree({ orgType: 'INTERNAL' })
 }
 
-async function loadDepts(target: typeof queryDepts, orgId: number | null) {
+async function loadDepts(target: typeof queryDepts, orgId: string | null) {
   if (orgId === null) {
     target.value = []
     return
@@ -94,7 +96,7 @@ async function loadDepts(target: typeof queryDepts, orgId: number | null) {
   target.value = page.records
 }
 
-async function loadPositions(deptId: number | null) {
+async function loadPositions(deptId: string | null) {
   if (deptId === null) {
     formPositions.value = []
     return
@@ -112,8 +114,8 @@ async function load() {
   loading.value = true
   try {
     const page = await userApi.page({
-      orgId: query.orgId === null ? undefined : Number(query.orgId),
-      deptId: query.deptId === null ? undefined : Number(query.deptId),
+      orgId: query.orgId === null ? undefined : query.orgId,
+      deptId: query.deptId === null ? undefined : query.deptId,
       username: query.username || undefined,
       realName: query.realName || undefined,
       status: query.status === null ? undefined : String(query.status),
@@ -150,22 +152,22 @@ function handlePageChange(pageNum: number, pageSize: number) {
 
 async function handleQueryOrgChange() {
   query.deptId = null
-  await loadDepts(queryDepts, query.orgId === null ? null : Number(query.orgId))
+  await loadDepts(queryDepts, query.orgId)
 }
 
 /* ==================== 新增 / 修改 ==================== */
 const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const submitting = ref(false)
 const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
 const form = reactive({
   username: '',
   realName: '',
-  orgId: null as SelectValue | null,
-  deptId: null as SelectValue | null,
-  positionId: null as SelectValue | null,
-  extraRoleIds: [] as SelectValue[],
+  orgId: null as string | null,
+  deptId: null as string | null,
+  positionId: null as string | null,
+  extraRoleIds: [] as string[],
   mobile: '',
   email: '',
   phone: '',
@@ -199,12 +201,12 @@ async function handleFormOrgChange() {
   form.deptId = null
   form.positionId = null
   formPositions.value = []
-  await loadDepts(formDepts, form.orgId === null ? null : Number(form.orgId))
+  await loadDepts(formDepts, form.orgId)
 }
 
 async function handleFormDeptChange() {
   form.positionId = null
-  await loadPositions(form.deptId === null ? null : Number(form.deptId))
+  await loadPositions(form.deptId)
 }
 
 async function openCreate() {
@@ -224,8 +226,8 @@ async function openCreate() {
   form.remark = ''
   form.version = undefined
   await Promise.all([
-    loadDepts(formDepts, form.orgId === null ? null : Number(form.orgId)),
-    loadPositions(form.deptId === null ? null : Number(form.deptId)),
+    loadDepts(formDepts, form.orgId),
+    loadPositions(form.deptId),
   ])
   dialogVisible.value = true
 }
@@ -266,10 +268,10 @@ async function handleSubmit() {
     const payload = {
       username: form.username,
       realName: form.realName,
-      orgId: form.orgId === null ? null : Number(form.orgId),
-      deptId: form.deptId === null ? null : Number(form.deptId),
-      positionId: form.positionId === null ? null : Number(form.positionId),
-      extraRoleIds: form.extraRoleIds.map((item) => Number(item)),
+      orgId: form.orgId,
+      deptId: form.deptId,
+      positionId: form.positionId,
+      extraRoleIds: form.extraRoleIds,
       mobile: form.mobile || undefined,
       email: form.email || undefined,
       phone: form.phone || undefined,
@@ -322,7 +324,7 @@ async function handleConfirm() {
 
 async function toggleStatus(row: SysUserVO) {
   if (isEnabled(row.status)) {
-    const pending = await userApi.pendingApprovals(row.id)
+    const pending = Number(await userApi.pendingApprovals(row.id))
     if (pending > 0) {
       message.warning(`该用户存在 ${pending} 个在途审批任务，须先完成离岗交接后方可停用`)
       return
@@ -416,37 +418,31 @@ onMounted(async () => {
             <td>{{ row.deptName }}</td>
             <td>{{ row.positionName }}</td>
             <td>{{ row.roleName }}</td>
-            <td>{{ row.extraRoleNames.length > 0 ? row.extraRoleNames.join('、') : '—' }}</td>
+            <td>{{ row.extraRoleNames?.length ? row.extraRoleNames.join('、') : '—' }}</td>
             <td>{{ row.approvalEnabled === 1 ? '具备' : '不具备' }}</td>
             <td>
               <YdTag :text="statusText(row.status)" :type="isEnabled(row.status) ? 'success' : 'default'" />
             </td>
             <td>{{ formatDateTime(row.lastLoginTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_ORG_USER_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改用户"
                 @click="openEdit(row)"
-              >
-                修改
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="['CONFIG_ORG_USER_ENABLE', 'CONFIG_ORG_USER_DISABLE']"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="isEnabled(row.status) ? '停用用户' : '启用用户'"
                 @click="toggleStatus(row)"
-              >
-                {{ isEnabled(row.status) ? '停用' : '启用' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_ORG_USER_RESET_PASSWORD'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="reset"
+                text="重置密码"
                 @click="resetPassword(row)"
-              >
-                重置密码
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

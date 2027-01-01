@@ -26,7 +26,6 @@ import com.target.ydbank.config.approval.enums.BackStrategy;
 import com.target.ydbank.config.approval.enums.DelegateStatus;
 import com.target.ydbank.config.approval.enums.FlowStatus;
 import com.target.ydbank.config.approval.enums.InstanceStatus;
-import com.target.ydbank.config.approval.enums.NodeResolverType;
 import com.target.ydbank.config.approval.enums.TaskStatus;
 import com.target.ydbank.config.approval.mapper.PltApprovalDelegateMapper;
 import com.target.ydbank.config.approval.mapper.PltApprovalFlowMapper;
@@ -276,6 +275,12 @@ public class ApprovalEngineServiceImpl implements ApprovalEngineService {
             String opinion = dto == null ? null : dto.getOpinion();
             LocalDateTime now = LocalDateTime.now();
             Integer stayMinutes = stayMinutes(task.getStartTime(), now);
+            // 先校验退回动作是否合法，非法退回直接报错且不做任何状态变更
+            BackStrategy strategy = parseBackStrategy(node.getBackStrategy());
+            List<NodeSnapshotDTO> nodes = approvalSnapshotSupport.parse(instance);
+            int index = approvalSnapshotSupport.indexOfNode(nodes, node.getNodeId());
+            NodeSnapshotDTO target = strategy == BackStrategy.TERMINATE ? null
+                    : resolveBackTarget(nodes, node, strategy, index);
             if (pltApprovalTaskMapper.casFinish(taskId, TaskStatus.PENDING.name(), TaskStatus.RETURNED.name(),
                     opinion, now, stayMinutes, operatorId) == 0) {
                 throw new BizException(ErrorCode.APPROVAL_STATE_CONFLICT);
@@ -283,31 +288,49 @@ public class ApprovalEngineServiceImpl implements ApprovalEngineService {
             writeHistory(instance, taskId, node.getNodeId(), node.getNodeName(), ApprovalAction.RETURN,
                     operatorId, operatorName, opinion, now, stayMinutes);
             closePendingTasks(instance.getId(), operatorId);
-            BackStrategy strategy = parseBackStrategy(node.getBackStrategy());
             if (strategy == BackStrategy.TERMINATE) {
                 terminateInstance(instance, operatorId, now);
                 return null;
             }
-            List<NodeSnapshotDTO> nodes = approvalSnapshotSupport.parse(instance);
-            int index = approvalSnapshotSupport.indexOfNode(nodes, node.getNodeId());
-            NodeSnapshotDTO previous = index > 0 ? nodes.get(index - 1) : null;
-            if (previous == null) {
-                if (pltApprovalInstanceMapper.casUpdateStatus(instance.getId(), InstanceStatus.APPROVING.name(),
-                        InstanceStatus.PENDING_SUBMIT.name(), null, operatorId) == 0) {
-                    throw new BizException(ErrorCode.APPROVAL_STATE_CONFLICT);
-                }
-                return null;
-            }
-            List<SysUser> approvers = resolveApprovers(previous);
+            List<SysUser> approvers = resolveApprovers(target);
             ApprovalUrgency urgency = ApprovalUrgency.fromCode(instance.getUrgency());
             if (pltApprovalInstanceMapper.advanceNode(instance.getId(), InstanceStatus.APPROVING.name(),
-                    InstanceStatus.APPROVING.name(), previous.getNodeId(), previous.getNodeName(),
+                    InstanceStatus.APPROVING.name(), target.getNodeId(), target.getNodeName(),
                     instance.getDeadline(), operatorId) == 0) {
                 throw new BizException(ErrorCode.APPROVAL_STATE_CONFLICT);
             }
-            createTasks(instance, previous, approvers, urgency, now);
+            createTasks(instance, target, approvers, urgency, now);
             return null;
         });
+    }
+
+    /**
+     * 解析退回目标节点：退回上一节点取前序节点，退回指定节点按目标节点编号定位；
+     * 首节点没有前一节点，任何后退动作都不成立，一律拒绝而不是静默降级。
+     */
+    private NodeSnapshotDTO resolveBackTarget(List<NodeSnapshotDTO> nodes, NodeSnapshotDTO current,
+                                              BackStrategy strategy, int currentIndex) {
+        if (currentIndex < 0) {
+            throw new BizException(ErrorCode.NODE_NOT_FOUND, "当前节点不在实例节点快照中");
+        }
+        if (currentIndex == 0) {
+            throw new BizException(ErrorCode.NODE_ORDER_INVALID,
+                    "节点「" + current.getNodeName() + "」是首节点，没有上一节点，不能退回");
+        }
+        if (strategy != BackStrategy.SPECIFIED_NODE) {
+            return nodes.get(currentIndex - 1);
+        }
+        String targetCode = current.getBackTargetNodeCode();
+        NodeSnapshotDTO target = nodes.stream()
+                .filter(item -> targetCode != null && targetCode.equals(item.getNodeCode()))
+                .findFirst().orElse(null);
+        if (target == null) {
+            throw new BizException(ErrorCode.NODE_NOT_FOUND, "退回目标节点不存在");
+        }
+        if (approvalSnapshotSupport.indexOfNode(nodes, target.getNodeId()) >= currentIndex) {
+            throw new BizException(ErrorCode.NODE_ORDER_INVALID, "退回目标节点必须是当前节点之前的节点");
+        }
+        return target;
     }
 
     @Override
@@ -609,20 +632,9 @@ public class ApprovalEngineServiceImpl implements ApprovalEngineService {
     }
 
     /**
-     * 解析节点审批人：按岗位取在岗人员，指定人取固定用户，解析为空即拒绝提交。
+     * 解析节点审批人：仅支持指定人，取固定用户，解析为空即拒绝提交。
      */
     private List<SysUser> resolveApprovers(NodeSnapshotDTO node) {
-        if (NodeResolverType.POSITION.name().equals(node.getResolverType())) {
-            if (node.getOrgId() == null || node.getDeptId() == null || node.getPositionId() == null) {
-                throw new BizException(ErrorCode.APPROVER_UNRESOLVED);
-            }
-            SysUser approver = sysUserMapper.selectApproverByPosition(node.getOrgId(), node.getDeptId(),
-                    node.getPositionId());
-            if (approver == null) {
-                throw new BizException(ErrorCode.APPROVER_UNRESOLVED);
-            }
-            return List.of(approver);
-        }
         if (node.getApproverId() == null) {
             throw new BizException(ErrorCode.APPROVER_UNRESOLVED);
         }
@@ -743,14 +755,17 @@ public class ApprovalEngineServiceImpl implements ApprovalEngineService {
                 .orderByAsc(PltApprovalNode::getId));
     }
 
+    /**
+     * 退回策略解析：缺失或取值非法一律拒绝退回，不静默降级为退回上一节点。
+     */
     private BackStrategy parseBackStrategy(String code) {
         if (!StringUtils.hasText(code)) {
-            return BackStrategy.PREV_NODE;
+            throw new BizException(ErrorCode.NODE_ORDER_INVALID, "节点未配置退回策略，退回操作被拒绝");
         }
         try {
             return BackStrategy.valueOf(code.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            return BackStrategy.PREV_NODE;
+            throw new BizException(ErrorCode.NODE_ORDER_INVALID, "节点退回策略非法：" + code);
         }
     }
 

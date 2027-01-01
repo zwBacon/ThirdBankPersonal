@@ -22,6 +22,7 @@ import {
   YdConfirmDialog,
   YdDatePicker,
   YdDialog,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTextarea,
@@ -39,7 +40,7 @@ import { message } from '@/common/utils/message'
  */
 const route = useRoute()
 
-const productId = ref<number | null>(route.query.productId ? Number(route.query.productId) : null)
+const productId = ref<string | null>(route.query.productId ? String(route.query.productId) : null)
 const selectorValue = ref<SelectValue | null>(productId.value)
 const products = ref<ProductVO[]>([])
 
@@ -81,7 +82,7 @@ const recordQuery = reactive({
 })
 
 const records = ref<ShelfRecordVO[]>([])
-const recordTotal = ref(0)
+const recordTotal = ref<string>('0')
 const recordLoading = ref(false)
 
 const operateTypeOptions: SelectOption[] = Object.entries(SHELF_OPERATE_LABELS).map(([value, label]) => ({
@@ -108,7 +109,7 @@ async function loadPlans() {
 async function loadRecords() {
   if (productId.value === null) {
     records.value = []
-    recordTotal.value = 0
+    recordTotal.value = '0'
     return
   }
   recordLoading.value = true
@@ -130,11 +131,11 @@ async function refreshAll() {
 }
 
 function handleProductChange() {
-  productId.value = selectorValue.value === null ? null : Number(selectorValue.value)
+  productId.value = selectorValue.value === null ? null : String(selectorValue.value)
   status.value = null
   plans.value = []
   records.value = []
-  recordTotal.value = 0
+  recordTotal.value = '0'
   recordQuery.operateType = null
   recordQuery.pageNum = 1
   if (productId.value !== null) refreshAll()
@@ -397,15 +398,13 @@ onMounted(async () => {
               <td>{{ plan.failReason ?? '—' }}</td>
               <td>{{ plan.remark ?? '—' }}</td>
               <td>
-                <button
+                <YdIconButton
                   v-if="plan.status === 'PENDING'"
                   v-permission="'PRODUCT_SHELF_PLAN_CANCEL'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="revoke"
+                  text="取消计划"
                   @click="cancelPlan(plan)"
-                >
-                  取消计划
-                </button>
+                />
               </td>
             </tr>
             <tr v-if="plans.length === 0">

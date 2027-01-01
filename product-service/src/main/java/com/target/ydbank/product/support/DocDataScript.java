@@ -37,6 +37,16 @@ public interface DocDataScript {
     List<String> getOutputFields();
 
     /**
+     * 解析脚本可提供的结果字段，供页面建立「结果字段 → 占位符」映射；
+     * 输出随产品类型字段定义动态变化的脚本重写本方法。
+     *
+     * @param prodTypeId 模板所属产品类型，可空
+     */
+    default List<String> resolveOutputFields(Long prodTypeId) {
+        return getOutputFields();
+    }
+
+    /**
      * 访问的数据表白名单，须全部落在 {@link DocScriptExecutor} 允许的范围内。
      */
     List<String> getWhitelistedTables();

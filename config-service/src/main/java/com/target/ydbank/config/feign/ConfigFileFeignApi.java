@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
@@ -37,9 +38,16 @@ public interface ConfigFileFeignApi {
 
     /**
      * 直传完成后登记文件元信息，相同文件编码生成新版本（R-032）。
+     * <p>
+     * 写操作必须携带幂等键（R-035）：调用方按登记单元（存储桶 + 对象路径）派生后经
+     * {@code Idempotent-Key} 请求头透传，缺失时按参数缺失拒绝登记。
+     *
+     * @param dto           文件元信息
+     * @param idempotentKey 幂等键，由发起方派生并透传
      */
     @PostMapping("/commit")
-    Result<FileVO> commit(@Valid @RequestBody FileCommitDTO dto);
+    Result<FileVO> commit(@Valid @RequestBody FileCommitDTO dto,
+                          @RequestHeader(value = "Idempotent-Key", required = false) String idempotentKey);
 
     /**
      * 申请预签名下载地址，避免整包读入内存。

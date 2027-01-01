@@ -8,6 +8,9 @@ import java.io.Serializable;
 
 /**
  * 文档模板修改请求：模板编码与模板类型创建后不可修改。
+ * <p>
+ * 传入新的模板文件（fileName 与 storagePath 等）即登记新版本文件并重新识别占位符；
+ * 取数逻辑与占位符映射分别经取数逻辑配置与映射接口维护。
  */
 @Data
 public class DocTemplateUpdateDTO implements Serializable {
@@ -22,15 +25,26 @@ public class DocTemplateUpdateDTO implements Serializable {
     /** 所属产品类型 ID，可空表示通用 */
     private Long prodTypeId;
 
-    /** 取数脚本编码，仅可选择已注册脚本 */
-    @Size(max = 128, message = "取数脚本编码长度不能超过 128")
-    private String scriptCode;
+    /** 模板文件：替换模板时传入 */
+    @Size(max = 256, message = "文件名长度不能超过 256")
+    private String fileName;
 
-    /** 脚本参数配置，JSON 格式 */
-    @Size(max = 1000, message = "脚本参数长度不能超过 1000")
-    private String scriptParams;
+    /** 存储桶：替换模板时传入 */
+    @Size(max = 128, message = "存储桶长度不能超过 128")
+    private String storageBucket;
 
-    /** 模板正文；传入即重新扫描占位符并重置映射 */
+    /** 对象路径：替换模板时传入 */
+    @Size(max = 512, message = "对象路径长度不能超过 512")
+    private String storagePath;
+
+    /** 文件大小（字节）：替换模板时传入 */
+    private Long sizeBytes;
+
+    /** MIME 类型：替换模板时传入 */
+    @Size(max = 128, message = "MIME 类型长度不能超过 128")
+    private String mimeType;
+
+    /** 模板正文：替换模板时由系统从模板文件解析，用于重新识别占位符 */
     private String content;
 
     /** 备注 */

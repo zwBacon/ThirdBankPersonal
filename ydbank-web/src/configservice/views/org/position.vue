@@ -11,6 +11,7 @@ import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdNumberInput,
   YdSelect,
   YdTag,
@@ -31,8 +32,8 @@ const STATUS_OPTIONS: SelectOption[] = [
 ]
 
 const query = reactive({
-  orgId: null as SelectValue | null,
-  deptId: null as SelectValue | null,
+  orgId: null as string | null,
+  deptId: null as string | null,
   positionCode: '',
   positionName: '',
   status: null as SelectValue | null,
@@ -42,7 +43,8 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<SysPositionVO[]>([])
-const total = ref(0)
+/** 总条数：后端 long 字符串化 */
+const total = ref<string>('0')
 
 const orgs = ref<SysOrgVO[]>([])
 const depts = ref<SysDeptVO[]>([])
@@ -64,7 +66,7 @@ async function loadOrgs() {
   orgs.value = await orgApi.tree({ orgType: 'INTERNAL' })
 }
 
-async function loadDepts(orgId: number | null) {
+async function loadDepts(orgId: string | null) {
   if (orgId === null) {
     depts.value = []
     return
@@ -82,8 +84,8 @@ async function load() {
   loading.value = true
   try {
     const page = await positionApi.page({
-      orgId: query.orgId === null ? undefined : Number(query.orgId),
-      deptId: query.deptId === null ? undefined : Number(query.deptId),
+      orgId: query.orgId === null ? undefined : query.orgId,
+      deptId: query.deptId === null ? undefined : query.deptId,
       positionCode: query.positionCode || undefined,
       positionName: query.positionName || undefined,
       status: query.status === null ? undefined : String(query.status),
@@ -121,21 +123,21 @@ function handlePageChange(pageNum: number, pageSize: number) {
 /** 查询区机构变更：联动部门下拉并清空已选部门 */
 async function handleQueryOrgChange() {
   query.deptId = null
-  await loadDepts(query.orgId === null ? null : Number(query.orgId))
+  await loadDepts(query.orgId)
 }
 
 /* ==================== 新增 / 修改 ==================== */
 const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const submitting = ref(false)
 const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
 const form = reactive({
   positionCode: '',
   positionName: '',
-  orgId: null as SelectValue | null,
-  deptId: null as SelectValue | null,
-  roleId: null as SelectValue | null,
+  orgId: null as string | null,
+  deptId: null as string | null,
+  roleId: null as string | null,
   sortNo: null as number | null,
   remark: '',
   version: undefined as number | undefined,
@@ -153,7 +155,7 @@ const formRules: FormRules = {
 /** 表单机构变更：联动表单部门下拉并清空已选部门 */
 async function handleFormOrgChange() {
   form.deptId = null
-  await loadDepts(form.orgId === null ? null : Number(form.orgId))
+  await loadDepts(form.orgId)
 }
 
 async function openCreate() {
@@ -166,7 +168,7 @@ async function openCreate() {
   form.sortNo = null
   form.remark = ''
   form.version = undefined
-  await loadDepts(form.orgId === null ? null : Number(form.orgId))
+  await loadDepts(form.orgId)
   dialogVisible.value = true
 }
 
@@ -198,9 +200,9 @@ async function handleSubmit() {
     const payload = {
       positionCode: form.positionCode,
       positionName: form.positionName,
-      orgId: form.orgId === null ? null : Number(form.orgId),
-      deptId: form.deptId === null ? null : Number(form.deptId),
-      roleId: form.roleId === null ? null : Number(form.roleId),
+      orgId: form.orgId,
+      deptId: form.deptId,
+      roleId: form.roleId,
       sortNo: form.sortNo,
       remark: form.remark || undefined,
       version: form.version,
@@ -341,30 +343,25 @@ onMounted(async () => {
             </td>
             <td>{{ formatDateTime(row.updateTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_ORG_POSITION_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改岗位"
                 @click="openEdit(row)"
-              >
-                修改
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="['CONFIG_ORG_POSITION_ENABLE', 'CONFIG_ORG_POSITION_DISABLE']"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="isEnabled(row.status) ? '停用岗位' : '启用岗位'"
                 @click="toggleStatus(row)"
-              >
-                {{ isEnabled(row.status) ? '停用' : '启用' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_ORG_POSITION_DELETE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="delete"
+                type="danger"
+                text="删除岗位"
                 @click="removePosition(row)"
-              >
-                删除
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

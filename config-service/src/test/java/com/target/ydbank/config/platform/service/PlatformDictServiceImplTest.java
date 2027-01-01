@@ -2,6 +2,7 @@ package com.target.ydbank.config.platform.service;
 
 import com.target.ydbank.config.platform.dto.DictItemAddDTO;
 import com.target.ydbank.config.platform.dto.DictItemUpdateDTO;
+import com.target.ydbank.config.platform.dto.DictItemVO;
 import com.target.ydbank.config.platform.dto.DictTypeQueryDTO;
 import com.target.ydbank.config.platform.dto.DictTypeUpdateDTO;
 import com.target.ydbank.config.platform.dto.DictTypeVO;
@@ -155,15 +156,18 @@ class PlatformDictServiceImplTest {
     // ==================== R-021 ====================
 
     @Test
-    @DisplayName("R-021 非超管查询其他模块字典被拒绝")
-    void listTypesShouldRejectCrossModuleForNonSuperAdmin() {
+    @DisplayName("R-021 非超管且模块范围未覆盖时回退到网关模块查询")
+    void listTypesShouldFallbackToGatewayModuleForNonSuperAdmin() {
         DictTypeQueryDTO query = new DictTypeQueryDTO();
         query.setModuleCode(MODULE_CONFIG);
+        when(dictTypeMapper.selectList(any())).thenAnswer(invocation -> {
+            assertEquals(MODULE_PRODUCT, ModuleContext.get(), "回退后按网关模块执行隔离查询");
+            return List.of();
+        });
+        when(dictTypeMapper.selectGlobalTypes()).thenReturn(List.of());
 
-        BizException exception = assertThrows(BizException.class, () -> dictService.listTypes(query));
-
-        assertEquals(ErrorCode.MODULE_ACCESS_DENIED.getCode(), exception.getCode());
-        verify(dictTypeMapper, never()).selectList(any());
+        assertTrue(dictService.listTypes(query).isEmpty());
+        verify(dictTypeMapper).selectList(any());
     }
 
     @Test
@@ -200,6 +204,21 @@ class PlatformDictServiceImplTest {
         assertTrue(global.getReadonly(), "非本模块的全局字典只读");
         DictTypeVO own = types.stream().filter(vo -> vo.getId().equals(TYPE_ID)).findFirst().orElseThrow();
         assertFalse(own.getReadonly());
+    }
+
+    @Test
+    @DisplayName("R-021 业务模块读取全局字典：显式旁路查询并恢复原模块上下文")
+    void listItemsShouldReadGlobalDictAcrossModules() {
+        when(dictTypeMapper.selectOne(any())).thenReturn(null, type(TYPE_ID, MODULE_CONFIG, 1));
+        when(dictItemMapper.selectList(any())).thenReturn(List.of(item(ITEM_ID, MODULE_CONFIG, "A")));
+
+        List<DictItemVO> items = dictService.listItems("ORG_TYPE", null);
+
+        assertEquals(1, items.size());
+        assertEquals("A", items.get(0).getItemValue());
+        assertEquals(MODULE_CONFIG, items.get(0).getModuleCode());
+        assertEquals(MODULE_PRODUCT, ModuleContext.get(), "跨模块读取结束后须恢复原模块上下文");
+        assertFalse(DataScopeInterceptor.isBypassed(), "旁路状态必须随查询结束还原");
     }
 
     @Test

@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -106,13 +107,16 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long add(FlowAddDTO dto, String idempotentKey) {
-        return withIdempotent(BIZ_TYPE_ADD, idempotentKey, () -> createFlow(dto));
+        String moduleCode = ModuleScope.resolve(dto.getModuleCode());
+       return withIdempotent(BIZ_TYPE_ADD, idempotentKey,
+                () -> ModuleScope.inModule(moduleCode, () -> createFlow(dto, moduleCode)));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(Long flowId, FlowUpdateDTO dto, String idempotentKey) {
-        withIdempotent(BIZ_TYPE_UPDATE, idempotentKey, () -> {
+        String moduleCode = ModuleScope.resolve(dto.getModuleCode());
+        withIdempotent(BIZ_TYPE_UPDATE, idempotentKey, () -> ModuleScope.inModule(moduleCode, () -> {
             PltApprovalFlow existing = requireFlow(flowId);
             if (FlowStatus.ENABLED.name().equals(existing.getStatus())
                     && !existing.getBizType().equals(dto.getBizType())
@@ -129,13 +133,14 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 throw new BizException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT);
             }
             return null;
-        });
+        }));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveNodes(Long flowId, FlowNodeSaveDTO dto, String idempotentKey) {
-        withIdempotent(BIZ_TYPE_NODE, idempotentKey, () -> {
+        String moduleCode = ModuleScope.resolve(dto == null ? null : dto.getModuleCode());
+        withIdempotent(BIZ_TYPE_NODE, idempotentKey, () -> ModuleScope.inModule(moduleCode, () -> {
             PltApprovalFlow flow = requireFlow(flowId);
             List<NodeDTO> nodes = dto == null ? List.of() : dto.getNodes();
             validateNodes(nodes);
@@ -146,13 +151,14 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 pltApprovalNodeMapper.insert(toEntity(flow, node, seq++));
             }
             return null;
-        });
+        }));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void enable(Long flowId, String idempotentKey) {
-        withIdempotent(BIZ_TYPE_STATUS, idempotentKey, () -> {
+    public void enable(Long flowId, String moduleCode, String idempotentKey) {
+        String module = ModuleScope.resolve(moduleCode);
+        withIdempotent(BIZ_TYPE_STATUS, idempotentKey, () -> ModuleScope.inModule(module, () -> {
             PltApprovalFlow flow = requireFlow(flowId);
             if (FlowStatus.ENABLED.name().equals(flow.getStatus())) {
                 return null;
@@ -169,13 +175,14 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 throw new BizException(ErrorCode.APPROVAL_STATE_CONFLICT);
             }
             return null;
-        });
+        }));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void disable(Long flowId, String idempotentKey) {
-        withIdempotent(BIZ_TYPE_STATUS, idempotentKey, () -> {
+    public void disable(Long flowId, String moduleCode, String idempotentKey) {
+        String module = ModuleScope.resolve(moduleCode);
+        withIdempotent(BIZ_TYPE_STATUS, idempotentKey, () -> ModuleScope.inModule(module, () -> {
             PltApprovalFlow flow = requireFlow(flowId);
             if (FlowStatus.DISABLED.name().equals(flow.getStatus())) {
                 return null;
@@ -185,13 +192,14 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 throw new BizException(ErrorCode.APPROVAL_STATE_CONFLICT);
             }
             return null;
-        });
+        }));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void delete(Long flowId, String idempotentKey) {
-        withIdempotent(BIZ_TYPE_DELETE, idempotentKey, () -> {
+    public void delete(Long flowId, String moduleCode, String idempotentKey) {
+        String module = ModuleScope.resolve(moduleCode);
+        withIdempotent(BIZ_TYPE_DELETE, idempotentKey, () -> ModuleScope.inModule(module, () -> {
             PltApprovalFlow flow = requireFlow(flowId);
             if (FlowStatus.ENABLED.name().equals(flow.getStatus())) {
                 throw new BizException(ErrorCode.APPROVAL_STATE_CONFLICT, "启用中的模板不可删除，请先停用");
@@ -200,13 +208,14 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                     .eq(PltApprovalNode::getFlowId, flowId));
             pltApprovalFlowMapper.deleteById(flowId);
             return null;
-        });
+        }));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Long copy(Long flowId, String idempotentKey) {
-        return withIdempotent(BIZ_TYPE_COPY, idempotentKey, () -> {
+    public Long copy(Long flowId, String moduleCode, String idempotentKey) {
+        String module = ModuleScope.resolve(moduleCode);
+        return withIdempotent(BIZ_TYPE_COPY, idempotentKey, () -> ModuleScope.inModule(module, () -> {
             PltApprovalFlow source = requireFlow(flowId);
             List<PltApprovalNode> sourceNodes = listNodes(flowId);
             PltApprovalFlow target = new PltApprovalFlow();
@@ -234,6 +243,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 copy.setPositionId(node.getPositionId());
                 copy.setApproverId(node.getApproverId());
                 copy.setDelegateUserId(node.getDelegateUserId());
+                copy.setDelegateOrgId(node.getDelegateOrgId());
+                copy.setDelegateDeptId(node.getDelegateDeptId());
+                copy.setDelegatePositionId(node.getDelegatePositionId());
+                copy.setBackTargetNodeCode(node.getBackTargetNodeCode());
                 copy.setBackStrategy(node.getBackStrategy());
                 copy.setOpinionRequired(node.getOpinionRequired());
                 copy.setTimeoutStrategy(node.getTimeoutStrategy());
@@ -243,35 +256,38 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                 pltApprovalNodeMapper.insert(copy);
             }
             return target.getId();
-        });
+        }));
     }
 
     @Override
-    public FlowDetailVO getDetail(Long flowId) {
-        PltApprovalFlow flow = requireFlow(flowId);
-        FlowDetailVO vo = new FlowDetailVO();
-        vo.setId(flow.getId());
-        vo.setModuleCode(flow.getModuleCode());
-        vo.setFlowCode(flow.getFlowCode());
-        vo.setFlowName(flow.getFlowName());
-        vo.setBizType(flow.getBizType());
-        vo.setTitlePrefix(flow.getTitlePrefix());
-        vo.setTitleSuffix(flow.getTitleSuffix());
-        vo.setFlowDesc(flow.getFlowDesc());
-        vo.setCcUserIds(flow.getCcUserIds());
-        vo.setStatus(flow.getStatus());
-        vo.setRemark(flow.getRemark());
-        vo.setVersion(flow.getVersion());
-        vo.setNodes(listNodes(flowId).stream().map(this::toVO).toList());
-        return vo;
+    public FlowDetailVO getDetail(Long flowId, String moduleCode) {
+        String module = ModuleScope.resolve(moduleCode);
+        return ModuleScope.inModule(module, () -> {
+            PltApprovalFlow flow = requireFlow(flowId);
+            FlowDetailVO vo = new FlowDetailVO();
+            vo.setId(flow.getId());
+            vo.setModuleCode(flow.getModuleCode());
+            vo.setFlowCode(flow.getFlowCode());
+            vo.setFlowName(flow.getFlowName());
+            vo.setBizType(flow.getBizType());
+            vo.setTitlePrefix(flow.getTitlePrefix());
+            vo.setTitleSuffix(flow.getTitleSuffix());
+            vo.setFlowDesc(flow.getFlowDesc());
+            vo.setCcUserIds(flow.getCcUserIds());
+            vo.setStatus(flow.getStatus());
+            vo.setRemark(flow.getRemark());
+            vo.setVersion(flow.getVersion());
+            vo.setNodes(listNodes(flowId).stream().map(this::toVO).toList());
+            return vo;
+        });
     }
 
     /**
      * 新增模板：编号后端生成，状态停用，并自动创建固定三节点。
      */
-    private Long createFlow(FlowAddDTO dto) {
+    private Long createFlow(FlowAddDTO dto, String moduleCode) {
         PltApprovalFlow entity = new PltApprovalFlow();
-        entity.setModuleCode(ModuleScope.current());
+        entity.setModuleCode(moduleCode);
         entity.setFlowCode(generateFlowCode());
         entity.setFlowName(dto.getFlowName());
         entity.setBizType(dto.getBizType());
@@ -289,9 +305,11 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
             node.setFlowId(entity.getId());
             node.setNodeCode(fixed.getKey());
             node.setNodeName(fixed.getValue());
-            node.setNodeSeq(seq++);
+            node.setNodeSeq(seq);
             node.setResolverType(NodeResolverType.SPECIFIED.name());
-            node.setBackStrategy(BackStrategy.PREV_NODE.name());
+            // 首节点没有前一节点，退回策略只能是终止流程
+            node.setBackStrategy(seq == 1 ? BackStrategy.TERMINATE.name() : BackStrategy.PREV_NODE.name());
+            seq++;
             node.setOpinionRequired(0);
             node.setTimeoutStrategy(TimeoutStrategy.REMIND_BACK.name());
             node.setStatus(FlowStatus.ENABLED.name());
@@ -309,6 +327,7 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         }
         int lastFixedIndex = -1;
         boolean customStarted = false;
+        boolean finalSeen = false;
         Set<String> seenCodes = new HashSet<>();
         for (NodeDTO node : nodes) {
             String code = node.getNodeCode();
@@ -325,9 +344,15 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
                     throw new BizException(ErrorCode.NODE_ORDER_INVALID, "固定节点顺序须为初审 → 复审 → 终审");
                 }
                 lastFixedIndex = fixedIndex;
+                if ("INIT_FINAL".equals(code)) {
+                    finalSeen = true;
+                }
                 continue;
             }
             customStarted = true;
+            if (!finalSeen) {
+                throw new BizException(ErrorCode.NODE_ORDER_INVALID, "自定义节点仅可排在终审之后");
+            }
             if (StringUtils.hasText(code) && !code.startsWith(CUSTOM_PREFIX)) {
                 throw new BizException(ErrorCode.NODE_ORDER_INVALID, "自定义节点编号须以 CUSTOM_ 开头");
             }
@@ -335,6 +360,56 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         for (NodeDTO node : nodes) {
             if (StringUtils.hasText(node.getNodeCode()) && !seenCodes.add(node.getNodeCode())) {
                 throw new BizException(ErrorCode.NODE_ORDER_INVALID, "节点编号不可重复");
+            }
+        }
+        validateApproverAndBackTarget(nodes);
+    }
+
+    /**
+     * 指定人节点必须配置审批人，配置代理人时不得与审批人相同（《平台能力》10.1）；
+     * 首节点无上一节点，退回策略只能为终止流程；退回指定节点必须选择当前节点之前的目标节点。
+     */
+    private void validateApproverAndBackTarget(List<NodeDTO> nodes) {
+        Map<String, Integer> indexByCode = new HashMap<>();
+        for (int index = 0; index < nodes.size(); index++) {
+            String code = nodes.get(index).getNodeCode();
+            if (StringUtils.hasText(code)) {
+                indexByCode.put(code, index);
+            }
+        }
+        for (int index = 0; index < nodes.size(); index++) {
+            NodeDTO node = nodes.get(index);
+            if (NodeResolverType.SPECIFIED.name().equals(node.getResolverType())) {
+                if (node.getApproverId() == null) {
+                    throw new BizException(ErrorCode.PARAM_MISSING,
+                            "节点「" + node.getNodeName() + "」必须选择审批人");
+                }
+                if (node.getDelegateUserId() == null) {
+                    throw new BizException(ErrorCode.PARAM_MISSING,
+                            "节点「" + node.getNodeName() + "」必须选择代理人");
+                }
+                if (node.getApproverId().equals(node.getDelegateUserId())) {
+                    throw new BizException(ErrorCode.PARAM_INVALID,
+                            "节点「" + node.getNodeName() + "」代理人不能与审批人相同");
+                }
+            }
+            if (index == 0) {
+                if (!BackStrategy.TERMINATE.name().equals(node.getBackStrategy())) {
+                    throw new BizException(ErrorCode.NODE_ORDER_INVALID,
+                            "节点「" + node.getNodeName() + "」是首节点，没有上一节点，退回策略只能为终止流程");
+                }
+                continue;
+            }
+            if (BackStrategy.SPECIFIED_NODE.name().equals(node.getBackStrategy())) {
+                if (!StringUtils.hasText(node.getBackTargetNodeCode())) {
+                    throw new BizException(ErrorCode.PARAM_MISSING,
+                            "节点「" + node.getNodeName() + "」退回指定节点时必须选择目标节点");
+                }
+                Integer targetIndex = indexByCode.get(node.getBackTargetNodeCode());
+                if (targetIndex == null || targetIndex >= index) {
+                    throw new BizException(ErrorCode.NODE_ORDER_INVALID,
+                            "节点「" + node.getNodeName() + "」退回目标节点必须是其之前的节点");
+                }
             }
         }
     }
@@ -355,6 +430,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         node.setPositionId(dto.getPositionId());
         node.setApproverId(dto.getApproverId());
         node.setDelegateUserId(dto.getDelegateUserId());
+        node.setDelegateOrgId(dto.getDelegateOrgId());
+        node.setDelegateDeptId(dto.getDelegateDeptId());
+        node.setDelegatePositionId(dto.getDelegatePositionId());
+        node.setBackTargetNodeCode(dto.getBackTargetNodeCode());
         node.setBackStrategy(StringUtils.hasText(dto.getBackStrategy())
                 ? dto.getBackStrategy() : BackStrategy.PREV_NODE.name());
         node.setOpinionRequired(dto.getOpinionRequired() == null ? 0 : dto.getOpinionRequired());
@@ -414,6 +493,10 @@ public class ApprovalFlowServiceImpl implements ApprovalFlowService {
         vo.setPositionId(node.getPositionId());
         vo.setApproverId(node.getApproverId());
         vo.setDelegateUserId(node.getDelegateUserId());
+        vo.setDelegateOrgId(node.getDelegateOrgId());
+        vo.setDelegateDeptId(node.getDelegateDeptId());
+        vo.setDelegatePositionId(node.getDelegatePositionId());
+        vo.setBackTargetNodeCode(node.getBackTargetNodeCode());
         vo.setBackStrategy(node.getBackStrategy());
         vo.setOpinionRequired(node.getOpinionRequired());
         vo.setTimeoutStrategy(node.getTimeoutStrategy());

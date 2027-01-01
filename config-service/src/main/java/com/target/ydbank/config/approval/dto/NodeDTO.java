@@ -26,9 +26,9 @@ public class NodeDTO implements Serializable {
     @Size(max = 128, message = "节点名称长度不能超过 128")
     private String nodeName;
 
-    /** 审批人解析方式：POSITION-按岗位解析 / SPECIFIED-指定人 */
+    /** 审批人解析方式：仅支持 SPECIFIED-指定人 */
     @NotBlank(message = "审批人解析方式不能为空")
-    @Pattern(regexp = "POSITION|SPECIFIED", message = "审批人解析方式只能为 POSITION 或 SPECIFIED")
+    @Pattern(regexp = "SPECIFIED", message = "审批人解析方式只能为 SPECIFIED")
     private String resolverType;
 
     /** 审批人机构 ID，按岗位解析时使用 */
@@ -45,6 +45,19 @@ public class NodeDTO implements Serializable {
 
     /** 指定审批人的代理人 userId */
     private Long delegateUserId;
+
+    /** 代理人所属机构 ID */
+    private Long delegateOrgId;
+
+    /** 代理人所属部门 ID */
+    private Long delegateDeptId;
+
+    /** 代理人所属岗位 ID */
+    private Long delegatePositionId;
+
+    /** 退回指定节点时的目标节点编号：backStrategy=SPECIFIED_NODE 时必填 */
+    @Size(max = 64, message = "退回目标节点编号长度不能超过 64")
+    private String backTargetNodeCode;
 
     /** 退回策略：PREV_NODE / SPECIFIED_NODE / TERMINATE */
     @Pattern(regexp = "PREV_NODE|SPECIFIED_NODE|TERMINATE", message = "退回策略取值非法")

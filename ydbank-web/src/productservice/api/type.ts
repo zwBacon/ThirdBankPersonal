@@ -7,7 +7,7 @@ import { productApi } from './client'
 
 /** 产品类型视图 */
 export interface ProdTypeVO {
-  id: number
+  id: string
   prodTypeCode: string
   prodTypeName: string
   /** DEPOSIT-存款 / FINANCE-理财 */
@@ -35,7 +35,7 @@ export const typeApi = {
   /** 分页查询产品类型 */
   page: (query: ProdTypeQuery) => productApi.get<PageResult<ProdTypeVO>>('/type', query),
   /** 产品类型详情 */
-  detail: (prodTypeId: number) => productApi.get<ProdTypeVO>(`/type/${prodTypeId}`),
+  detail: (prodTypeId: string) => productApi.get<ProdTypeVO>(`/type/${prodTypeId}`),
 }
 
 export type TypeApi = typeof typeApi

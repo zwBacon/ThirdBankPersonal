@@ -25,14 +25,8 @@ public class PrdDocPlaceholder extends BaseEntity {
     /** 占位符显示名称 */
     private String placeholderName;
 
-    /** 取数来源：SCRIPT-脚本字段 / FIELD-产品字段 / CONSTANT-常量 */
-    private String sourceType;
-
-    /** 映射的字段编码 */
+    /** 映射的取数逻辑结果字段编码，未映射为空 */
     private String fieldCode;
-
-    /** 默认值 */
-    private String defaultValue;
 
     /** 是否已完成映射：1-已完成 / 0-未完成 */
     private Integer mappedFlag;

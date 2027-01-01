@@ -6,9 +6,9 @@ import { configApi } from './client'
 
 /** 菜单视图：模块内自关联树 */
 export interface SysMenuVO {
-  id: number
+  id: string
   moduleCode: string
-  parentId: number | null
+  parentId: string | null
   menuCode: string
   menuName: string
   /** CATALOG-目录 / PAGE-页面 / BUTTON-按钮 */
@@ -44,7 +44,7 @@ export interface SysMenuSave {
   menuName: string
   menuCode: string
   moduleCode?: string
-  parentId?: number | null
+  parentId?: string | null
   menuType: string
   routePath?: string
   component?: string
@@ -58,22 +58,22 @@ export interface SysMenuSave {
 
 /** 菜单排序项 */
 export interface SysMenuSortItem {
-  id: number
+  id: string
   sortNo: number
 }
 
 export const menuApi = {
-  /** 新增菜单，返回菜单 ID */
-  add: (payload: SysMenuSave) => configApi.post<number>('/menu', payload),
+  /** 新增菜单，返回菜单 ID（后端 Result<Long>，JSON 为字符串） */
+  add: (payload: SysMenuSave) => configApi.post<string>('/menu', payload),
   /** 修改菜单，归属模块不可修改 */
-  update: (menuId: number, payload: SysMenuSave) => configApi.put<void>(`/menu/${menuId}`, payload),
+  update: (menuId: string, payload: SysMenuSave) => configApi.put<void>(`/menu/${menuId}`, payload),
   /** 批量调整同级菜单排序 */
   sort: (items: SysMenuSortItem[]) => configApi.put<void>('/menu/sort', items),
   /** 显示或隐藏菜单 */
-  changeVisible: (menuId: number, visible: number) =>
+  changeVisible: (menuId: string, visible: number) =>
     configApi.post<void>(`/menu/${menuId}/visible`, undefined, { params: { visible } }),
   /** 删除菜单 */
-  remove: (menuId: number) => configApi.delete<void>(`/menu/${menuId}`),
+  remove: (menuId: string) => configApi.delete<void>(`/menu/${menuId}`),
   /** 按模块查询菜单树 */
   tree: (query: SysMenuQuery) => configApi.get<SysMenuVO[]>('/menu/tree', query),
 }

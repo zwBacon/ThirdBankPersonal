@@ -22,6 +22,7 @@ import com.target.ydbank.product.mapper.PrdGenBatchMapper;
 import com.target.ydbank.product.mapper.PrdGenDetailMapper;
 import com.target.ydbank.product.mapper.PrdProductExtMapper;
 import com.target.ydbank.product.mapper.PrdProductMapper;
+import com.target.ydbank.product.mapper.PrdTypeMapper;
 import com.target.ydbank.product.support.IssueCompletenessEngine;
 import com.target.ydbank.product.support.ProductApprovalGateway;
 import com.target.ydbank.product.support.ProductApprovalSynchronizer;
@@ -79,6 +80,9 @@ class IssueInfoServiceImplTest {
     private PrdProductExtMapper prdProductExtMapper;
 
     @Mock
+    private PrdTypeMapper prdTypeMapper;
+
+    @Mock
     private PrdAttachTypeMapper prdAttachTypeMapper;
 
     @Mock
@@ -118,10 +122,10 @@ class IssueInfoServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        issueInfoService = new IssueInfoServiceImpl(prdProductMapper, prdProductExtMapper, prdAttachTypeMapper,
-                prdFieldDefMapper, prdGenBatchMapper, prdGenDetailMapper, productApprovalGateway,
-                productApprovalSynchronizer, productFileGateway, productFileRegistry, new IssueCompletenessEngine(),
-                attachmentGenerateWorker, taskExecutor, redisTemplate);
+        issueInfoService = new IssueInfoServiceImpl(prdProductMapper, prdProductExtMapper, prdTypeMapper,
+                prdAttachTypeMapper, prdFieldDefMapper, prdGenBatchMapper, prdGenDetailMapper,
+                productApprovalGateway, productApprovalSynchronizer, productFileGateway, productFileRegistry,
+                new IssueCompletenessEngine(), attachmentGenerateWorker, taskExecutor, redisTemplate);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         UserContextHolder.set(USER_ID);

@@ -13,6 +13,7 @@ import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdNumberInput,
   YdSelect,
   YdTag,
@@ -80,7 +81,7 @@ function handleReset() {
 
 /* ==================== 字典类型新增 / 修改 ==================== */
 const typeDialogVisible = ref(false)
-const editingTypeId = ref<number | null>(null)
+const editingTypeId = ref<string | null>(null)
 const typeSubmitting = ref(false)
 const typeFormRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
@@ -171,7 +172,7 @@ async function openItems(row: DictTypeVO) {
 }
 
 const itemFormVisible = ref(false)
-const editingItemId = ref<number | null>(null)
+const editingItemId = ref<string | null>(null)
 const itemSubmitting = ref(false)
 const itemFormRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
@@ -350,23 +351,19 @@ onMounted(load)
             </td>
             <td>{{ row.remark ?? '—' }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_DICT_ITEM_QUERY'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="list"
+                text="字典项管理"
                 @click="openItems(row)"
-              >
-                字典项
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_DICT_TYPE_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改字典类型"
                 :disabled="row.readonly"
                 @click="openTypeEdit(row)"
-              >
-                修改
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="types.length === 0">
@@ -451,24 +448,20 @@ onMounted(load)
           </td>
           <td>{{ row.remark ?? '—' }}</td>
           <td class="yd-list-page__row-actions">
-            <button
+            <YdIconButton
               v-permission="'CONFIG_PLATFORM_DICT_ITEM_UPDATE'"
-              type="button"
-              class="yd-btn yd-btn--text yd-btn--sm"
+              icon="edit"
+              text="修改字典项"
               :disabled="Boolean(currentType?.readonly)"
               @click="openItemEdit(row)"
-            >
-              修改
-            </button>
-            <button
+            />
+            <YdIconButton
               v-permission="'CONFIG_PLATFORM_DICT_ITEM_ENABLED'"
-              type="button"
-              class="yd-btn yd-btn--text yd-btn--sm"
+              icon="toggle"
+              :text="row.enabledFlag === 1 ? '停用字典项' : '启用字典项'"
               :disabled="Boolean(currentType?.readonly)"
               @click="toggleItem(row)"
-            >
-              {{ row.enabledFlag === 1 ? '停用' : '启用' }}
-            </button>
+            />
           </td>
         </tr>
         <tr v-if="items.length === 0">

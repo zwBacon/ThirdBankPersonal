@@ -16,8 +16,8 @@ export interface SaleOrgVO {
 
 /** 定时上下架计划 */
 export interface ShelfPlanVO {
-  id: number
-  productId: number
+  id: string
+  productId: string
   /** SHELF-上架 / UNSHELF-下架 */
   planAction: string
   planTime: string
@@ -30,7 +30,7 @@ export interface ShelfPlanVO {
 
 /** 上下架状态 */
 export interface ShelfStatusVO {
-  productId: number
+  productId: string
   prodCode: string
   prodName: string
   prodStatus: string
@@ -44,8 +44,8 @@ export interface ShelfStatusVO {
 
 /** 上下架操作记录 */
 export interface ShelfRecordVO {
-  id: number
-  productId: number
+  id: string
+  productId: string
   /** SHELF/UNSHELF/CHANNEL_PUBLISH/CHANNEL_OFFLINE */
   operateType: string
   beforeStatus: string | null
@@ -54,7 +54,7 @@ export interface ShelfRecordVO {
   effectiveTime: string | null
   planTime: string | null
   remark: string | null
-  operatorId: number | null
+  operatorId: string | null
   createTime: string
 }
 
@@ -82,36 +82,36 @@ export interface ChannelConfig {
 
 export const shelfApi = {
   /** 上架 */
-  shelf: (productId: number) => productApi.post<void>(`/shelf/${productId}/shelf`),
+  shelf: (productId: string) => productApi.post<void>(`/shelf/${productId}/shelf`),
   /** 下架 */
-  unshelf: (productId: number) => productApi.post<void>(`/shelf/${productId}/unshelf`),
+  unshelf: (productId: string) => productApi.post<void>(`/shelf/${productId}/unshelf`),
   /** 上下架状态查询 */
-  status: (productId: number) => productApi.get<ShelfStatusVO>(`/shelf/${productId}/status`),
+  status: (productId: string) => productApi.get<ShelfStatusVO>(`/shelf/${productId}/status`),
   /** 操作记录分页查询 */
-  records: (productId: number, query: ShelfRecordQuery) =>
+  records: (productId: string, query: ShelfRecordQuery) =>
     productApi.get<PageResult<ShelfRecordVO>>(`/shelf/${productId}/records`, query),
   /** 定时计划清单 */
-  plans: (productId: number) => productApi.get<ShelfPlanVO[]>(`/shelf/${productId}/plans`),
+  plans: (productId: string) => productApi.get<ShelfPlanVO[]>(`/shelf/${productId}/plans`),
   /** 创建定时计划 */
-  schedule: (productId: number, payload: ShelfPlanCreate) =>
-    productApi.post<number>(`/shelf/${productId}/plans`, payload),
+  schedule: (productId: string, payload: ShelfPlanCreate) =>
+    productApi.post<string>(`/shelf/${productId}/plans`, payload),
   /** 取消待执行计划 */
-  cancelPlan: (planId: number) => productApi.post<void>(`/shelf/plans/${planId}/cancel`),
+  cancelPlan: (planId: string) => productApi.post<void>(`/shelf/plans/${planId}/cancel`),
   /** 渠道与发布状态查询 */
-  channels: (productId: number) => productApi.get<ProductChannelVO[]>(`/shelf/${productId}/channels`),
+  channels: (productId: string) => productApi.get<ProductChannelVO[]>(`/shelf/${productId}/channels`),
   /** 渠道配置：新增或更新渠道名称 */
-  saveChannels: (productId: number, channels: ChannelConfig[]) =>
+  saveChannels: (productId: string, channels: ChannelConfig[]) =>
     productApi.put<void>(`/shelf/${productId}/channels`, channels),
   /** 渠道发布 */
-  publishChannels: (productId: number, channelCodes: string[]) =>
+  publishChannels: (productId: string, channelCodes: string[]) =>
     productApi.post<void>(`/shelf/${productId}/channels/publish`, { channelCodes }),
   /** 渠道下线 */
-  offlineChannels: (productId: number, channelCodes: string[]) =>
+  offlineChannels: (productId: string, channelCodes: string[]) =>
     productApi.post<void>(`/shelf/${productId}/channels/offline`, { channelCodes }),
   /** 可售机构查询 */
-  saleOrgs: (productId: number) => productApi.get<SaleOrgVO[]>(`/shelf/${productId}/sale-orgs`),
+  saleOrgs: (productId: string) => productApi.get<SaleOrgVO[]>(`/shelf/${productId}/sale-orgs`),
   /** 可售机构保存：整体替换 */
-  saveSaleOrgs: (productId: number, orgs: SaleOrgVO[]) =>
+  saveSaleOrgs: (productId: string, orgs: SaleOrgVO[]) =>
     productApi.put<void>(`/shelf/${productId}/sale-orgs`, orgs),
 }
 

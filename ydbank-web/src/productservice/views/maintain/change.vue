@@ -16,6 +16,7 @@ import type { FormRules } from '@/common/templates/types'
 import {
   YdDatePicker,
   YdDialog,
+  YdIconButton,
   YdRadioGroup,
   YdSelect,
   YdTag,
@@ -32,7 +33,7 @@ import { message } from '@/common/utils/message'
  */
 const route = useRoute()
 
-const productId = ref<number | null>(route.query.productId ? Number(route.query.productId) : null)
+const productId = ref<string | null>(route.query.productId ? String(route.query.productId) : null)
 const products = ref<ProductVO[]>([])
 const selectorValue = ref<SelectValue | null>(productId.value)
 
@@ -48,7 +49,7 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<ChangeVersionVO[]>([])
-const total = ref(0)
+const total = ref<string>('0')
 
 async function load() {
   if (productId.value === null) return
@@ -68,7 +69,7 @@ async function load() {
 }
 
 async function handleProductChange() {
-  productId.value = selectorValue.value === null ? null : Number(selectorValue.value)
+  productId.value = selectorValue.value === null ? null : String(selectorValue.value)
   query.pageNum = 1
   await load()
 }
@@ -145,12 +146,12 @@ const editorVisible = ref(false)
 const editorLoading = ref(false)
 const savingItems = ref(false)
 const submitting = ref(false)
-const versionId = ref<number | null>(null)
+const versionId = ref<string | null>(null)
 const versionDetail = ref<ChangeVersionDetailVO | null>(null)
 const compare = ref<ChangeCompareVO | null>(null)
 const editedValues = reactive<Record<string, string>>({})
 
-async function openEditor(id: number) {
+async function openEditor(id: string) {
   versionId.value = id
   editorVisible.value = true
   editorLoading.value = true
@@ -186,7 +187,7 @@ async function handleSaveItems() {
 const impactVisible = ref(false)
 const impact = ref<ChangeImpactVO | null>(null)
 
-async function handleSubmitVersion(id: number) {
+async function handleSubmitVersion(id: string) {
   submitting.value = true
   try {
     const result = await changeApi.impact(id)
@@ -311,32 +312,26 @@ onMounted(async () => {
               <td>{{ row.instanceNo ?? '—' }}</td>
               <td>{{ formatDateTime(row.createTime) }}</td>
               <td class="yd-change__row-actions">
-                <button
+                <YdIconButton
                   v-permission="'PRODUCT_CHANGE_COMPARE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="compare"
+                  text="版本比对"
                   @click="openDetail(row)"
-                >
-                  比对
-                </button>
-                <button
+                />
+                <YdIconButton
                   v-if="row.changeStatus === 'DRAFT'"
                   v-permission="'PRODUCT_CHANGE_UPDATE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="edit"
+                  text="填写变更项"
                   @click="openEditor(row.id)"
-                >
-                  填写变更项
-                </button>
-                <button
+                />
+                <YdIconButton
                   v-if="row.changeStatus === 'DRAFT'"
                   v-permission="'PRODUCT_CHANGE_SUBMIT'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="submit"
+                  text="提交审批"
                   @click="handleSubmitVersion(row.id)"
-                >
-                  提交审批
-                </button>
+                />
               </td>
             </tr>
             <tr v-if="rows.length === 0">

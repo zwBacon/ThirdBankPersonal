@@ -30,16 +30,16 @@ public class PltApprovalNode extends BaseEntity {
     /** 节点顺序，从 1 开始 */
     private Integer nodeSeq;
 
-    /** 审批人解析方式：POSITION-按岗位解析 / SPECIFIED-指定人 */
+    /** 审批人解析方式：SPECIFIED-指定人（仅保留该模式） */
     private String resolverType;
 
-    /** 审批人机构 ID，按岗位解析时使用 */
+    /** 审批人所属机构 ID，四级联动选择与流程展示使用 */
     private Long orgId;
 
-    /** 审批人部门 ID，按岗位解析时使用 */
+    /** 审批人所属部门 ID，四级联动选择与流程展示使用 */
     private Long deptId;
 
-    /** 审批人岗位 ID，按岗位解析时使用 */
+    /** 审批人所属岗位 ID，四级联动选择与流程展示使用 */
     private Long positionId;
 
     /** 指定审批人 userId */
@@ -47,6 +47,18 @@ public class PltApprovalNode extends BaseEntity {
 
     /** 指定审批人的代理人 userId */
     private Long delegateUserId;
+
+    /** 代理人所属机构 ID */
+    private Long delegateOrgId;
+
+    /** 代理人所属部门 ID */
+    private Long delegateDeptId;
+
+    /** 代理人所属岗位 ID */
+    private Long delegatePositionId;
+
+    /** 退回指定节点时的目标节点编号，backStrategy=SPECIFIED_NODE 时生效 */
+    private String backTargetNodeCode;
 
     /** 退回策略：PREV_NODE / SPECIFIED_NODE / TERMINATE */
     private String backStrategy;

@@ -22,9 +22,9 @@ import java.util.Set;
 /**
  * 产品要素支撑：字段编码与产品主表列的双向映射、类型校验与必填校验。
  * <p>
- * 依据《产品中心》11.4：申报字段由产品类型字段定义驱动，其中基础信息中的产品名称、产品代码、
+ * 依据《产品中心》11.4：申报字段由产品类型字段定义驱动，其中基础信息中的产品名称、
  * 产品类型、所属目录、币种与金额利率类要素同时冗余到 {@code prd_product} 主表，便于台账查询与导出；
- * 必填校验仅在产品提交审批时执行。
+ * 产品代码由系统生成后只读（R-023），不再由请求字段回写；必填校验仅在产品提交审批时执行。
  */
 public final class ProductFieldSupport {
 
@@ -163,10 +163,11 @@ public final class ProductFieldSupport {
 
     /**
      * 请求值合并到产品主表冗余列：仅覆盖请求中出现的字段。
+     * <p>
+     * 产品代码由系统生成且不可修改（R-023），故不由请求字段值回写。
      */
     public static void applyBaseValues(PrdProduct product, Map<String, String> values) {
         applyText(values, FIELD_PROD_NAME, product::setProdName);
-        applyText(values, FIELD_PROD_CODE, product::setProdCode);
         applyText(values, FIELD_CURRENCY, product::setCurrency);
         applyText(values, FIELD_REMARK, product::setRemark);
         String catalogId = text(values, FIELD_CATALOG_ID);

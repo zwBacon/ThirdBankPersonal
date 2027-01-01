@@ -11,6 +11,7 @@ import type { FormRules } from '@/common/templates/types'
 import {
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdTag,
   YdTextarea,
 } from '@/common/components'
@@ -35,7 +36,7 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<FileVO[]>([])
-const total = ref(0)
+const total = ref<string>('0')
 
 async function load() {
   loading.value = true
@@ -332,46 +333,37 @@ onMounted(load)
             </td>
             <td>{{ formatDateTime(row.createTime) }}</td>
             <td class="yd-file__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_FILE_DOWNLOAD'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="download"
+                text="下载文件"
                 @click="handleDownload(row)"
-              >
-                下载
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_FILE_PREVIEW'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="preview"
+                text="预览文件"
                 @click="handlePreview(row)"
-              >
-                预览
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_FILE_VERSIONS'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="versions"
+                text="版本记录"
                 @click="openVersions(row)"
-              >
-                版本
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_FILE_CLASSIFY'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="classify"
+                text="归类分档"
                 @click="openClassify(row)"
-              >
-                归类
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_FILE_DELETE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="delete"
+                type="danger"
+                text="删除文件"
                 @click="removeFile(row)"
-              >
-                删除
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">
@@ -459,14 +451,12 @@ onMounted(load)
           <td>{{ version.fileHash ?? '—' }}</td>
           <td>{{ formatDateTime(version.createTime) }}</td>
           <td>
-            <button
+            <YdIconButton
               v-permission="'CONFIG_PLATFORM_FILE_DOWNLOAD'"
-              type="button"
-              class="yd-btn yd-btn--text yd-btn--sm"
+              icon="download"
+              text="下载该版本"
               @click="downloadVersion(version)"
-            >
-              下载
-            </button>
+            />
           </td>
         </tr>
         <tr v-if="versions.length === 0">

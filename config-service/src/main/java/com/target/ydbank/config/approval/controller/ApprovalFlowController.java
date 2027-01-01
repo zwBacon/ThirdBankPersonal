@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -62,8 +63,9 @@ public class ApprovalFlowController {
     @Permission(code = "CONFIG_PLATFORM_APPROVAL_FLOW_QUERY", name = "审批流查询",
             type = PermissionType.QUERY, page = PAGE_CODE)
     @GetMapping("/{flowId}")
-    public Result<FlowDetailVO> detail(@PathVariable("flowId") Long flowId) {
-        return Result.ok(approvalFlowService.getDetail(flowId));
+    public Result<FlowDetailVO> detail(@PathVariable("flowId") Long flowId,
+                                       @RequestParam(value = "moduleCode", required = false) String moduleCode) {
+        return Result.ok(approvalFlowService.getDetail(flowId, moduleCode));
     }
 
     /**
@@ -113,9 +115,10 @@ public class ApprovalFlowController {
             type = PermissionType.UPDATE, page = PAGE_CODE)
     @PostMapping("/{flowId}/enable")
     public Result<Void> enable(@PathVariable("flowId") Long flowId,
+                               @RequestParam(value = "moduleCode", required = false) String moduleCode,
                                @RequestHeader(value = IDEMPOTENT_KEY_HEADER, required = false)
                                String idempotentKey) {
-        approvalFlowService.enable(flowId, idempotentKey);
+        approvalFlowService.enable(flowId, moduleCode, idempotentKey);
         return Result.ok();
     }
 
@@ -126,9 +129,10 @@ public class ApprovalFlowController {
             type = PermissionType.UPDATE, page = PAGE_CODE)
     @PostMapping("/{flowId}/disable")
     public Result<Void> disable(@PathVariable("flowId") Long flowId,
+                                @RequestParam(value = "moduleCode", required = false) String moduleCode,
                                 @RequestHeader(value = IDEMPOTENT_KEY_HEADER, required = false)
                                 String idempotentKey) {
-        approvalFlowService.disable(flowId, idempotentKey);
+        approvalFlowService.disable(flowId, moduleCode, idempotentKey);
         return Result.ok();
     }
 
@@ -139,9 +143,10 @@ public class ApprovalFlowController {
             type = PermissionType.CREATE, page = PAGE_CODE)
     @PostMapping("/{flowId}/copy")
     public Result<Long> copy(@PathVariable("flowId") Long flowId,
+                             @RequestParam(value = "moduleCode", required = false) String moduleCode,
                              @RequestHeader(value = IDEMPOTENT_KEY_HEADER, required = false)
                              String idempotentKey) {
-        return Result.ok(approvalFlowService.copy(flowId, idempotentKey));
+        return Result.ok(approvalFlowService.copy(flowId, moduleCode, idempotentKey));
     }
 
     /**
@@ -151,9 +156,10 @@ public class ApprovalFlowController {
             type = PermissionType.DELETE, page = PAGE_CODE)
     @DeleteMapping("/{flowId}")
     public Result<Void> delete(@PathVariable("flowId") Long flowId,
+                               @RequestParam(value = "moduleCode", required = false) String moduleCode,
                                @RequestHeader(value = IDEMPOTENT_KEY_HEADER, required = false)
                                String idempotentKey) {
-        approvalFlowService.delete(flowId, idempotentKey);
+        approvalFlowService.delete(flowId, moduleCode, idempotentKey);
         return Result.ok();
     }
 }

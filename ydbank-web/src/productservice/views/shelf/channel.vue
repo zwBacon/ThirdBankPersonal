@@ -8,6 +8,7 @@ import StandardFormPage from '@/common/templates/StandardFormPage.vue'
 import {
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdMultiSelect,
   YdNumberInput,
   YdSelect,
@@ -25,7 +26,7 @@ import { message } from '@/common/utils/message'
  */
 const route = useRoute()
 
-const productId = ref<number | null>(route.query.productId ? Number(route.query.productId) : null)
+const productId = ref<string | null>(route.query.productId ? String(route.query.productId) : null)
 const selectorValue = ref<SelectValue | null>(productId.value)
 const products = ref<ProductVO[]>([])
 
@@ -205,7 +206,7 @@ async function handleSaveSaleOrgs() {
 
 /* ==================== 产品切换 ==================== */
 function handleProductChange() {
-  productId.value = selectorValue.value === null ? null : Number(selectorValue.value)
+  productId.value = selectorValue.value === null ? null : String(selectorValue.value)
   channels.value = []
   selectedChannels.value = []
   saleOrgs.value = []
@@ -404,14 +405,13 @@ onMounted(async () => {
                 <YdNumberInput v-model="org.sortNo" :min="0" :precision="0" placeholder="排序" />
               </td>
               <td class="yd-channel__row-actions">
-                <button
+                <YdIconButton
                   v-permission="'PRODUCT_SALE_ORG_SAVE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="delete"
+                  type="danger"
+                  text="删除可售机构"
                   @click="removeSaleOrg(index)"
-                >
-                  删除
-                </button>
+                />
               </td>
             </tr>
             <tr v-if="saleOrgs.length === 0">
@@ -456,13 +456,12 @@ onMounted(async () => {
                     <input v-model="row.channelName" class="yd-control" placeholder="渠道名称" />
                   </td>
                   <td class="yd-channel__row-actions">
-                    <button
-                      type="button"
-                      class="yd-btn yd-btn--text yd-btn--sm"
+                    <YdIconButton
+                      icon="delete"
+                      type="danger"
+                      text="删除渠道"
                       @click="removeConfigRow(index)"
-                    >
-                      删除
-                    </button>
+                    />
                   </td>
                 </tr>
                 <tr v-if="configRows.length === 0">

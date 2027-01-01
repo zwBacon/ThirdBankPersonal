@@ -21,6 +21,7 @@ import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -152,12 +153,15 @@ class PlatformParamServiceImplTest {
     }
 
     @Test
-    @DisplayName("R-021 非超管查询其他模块参数被拒绝")
-    void listShouldRejectCrossModuleForNonSuperAdmin() {
-        BizException exception = assertThrows(BizException.class, () -> paramService.list(MODULE_CONFIG));
+    @DisplayName("R-021 非超管且模块范围未覆盖时回退到网关模块查询")
+    void listShouldFallbackToGatewayModuleForNonSuperAdmin() {
+        when(pltParamMapper.selectList(any())).thenAnswer(invocation -> {
+            assertEquals(MODULE_PRODUCT, ModuleContext.get(), "回退后按网关模块执行隔离查询");
+            return java.util.List.of();
+        });
 
-        assertEquals(ErrorCode.MODULE_ACCESS_DENIED.getCode(), exception.getCode());
-        verify(pltParamMapper, never()).selectList(any());
+        assertTrue(paramService.list(MODULE_CONFIG).isEmpty());
+        verify(pltParamMapper).selectList(any());
     }
 
     @Test

@@ -6,6 +6,8 @@ import com.target.ydbank.config.org.enums.OrgStatus;
 import com.target.ydbank.config.org.mapper.SysMenuMapper;
 import com.target.ydbank.config.org.mapper.SysPermissionMapper;
 import com.target.ydbank.iam.core.Permission;
+import com.target.ydbank.iam.core.PermissionType;
+import com.target.ydbank.iam.core.contract.dto.PermissionDefinitionDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +23,7 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -92,10 +95,7 @@ public class PermissionScanner implements ApplicationRunner {
                 log.warn("权限码重复定义：{}，位置 {}", permCode, handlerMethod.getShortLogMessage());
                 continue;
             }
-            if (sysPermissionMapper.selectByPermCode(permCode) != null) {
-                continue;
-            }
-            if (register(permission, permCode)) {
+            if (registerDefinition(permCode, permission.name(), permission.type().name(), permission.page())) {
                 registered++;
             }
         }
@@ -103,16 +103,46 @@ public class PermissionScanner implements ApplicationRunner {
     }
 
     /**
-     * 注册单个权限资源：模块与所属页面由权限码与页面编码解析，分组留空待归类。
+     * 登记其他业务服务提交的权限定义：权限码已登记则跳过，不覆盖名称与分组（R-012）。
+     *
+     * @return 本次新登记的权限资源数量
      */
-    private boolean register(Permission permission, String permCode) {
+    public int registerDefinitions(List<PermissionDefinitionDTO> definitions) {
+        if (definitions == null || definitions.isEmpty()) {
+            return 0;
+        }
+        Set<String> handledCodes = new HashSet<>();
+        int registered = 0;
+        for (PermissionDefinitionDTO definition : definitions) {
+            if (definition == null || !StringUtils.hasText(definition.getPermCode())) {
+                continue;
+            }
+            String permCode = definition.getPermCode().trim();
+            if (!handledCodes.add(permCode)) {
+                continue;
+            }
+            if (registerDefinition(permCode, definition.getPermName(), definition.getPermType(),
+                    definition.getPageCode())) {
+                registered++;
+            }
+        }
+        return registered;
+    }
+
+    /**
+     * 注册单个权限资源：已登记不覆盖，模块与所属页面由页面编码解析，分组留空待归类。
+     */
+    private boolean registerDefinition(String permCode, String permName, String permType, String pageCode) {
+        if (sysPermissionMapper.selectByPermCode(permCode) != null) {
+            return false;
+        }
         SysPermission entity = new SysPermission();
         entity.setId(IdWorker.getId());
         entity.setPermCode(permCode);
-        entity.setPermName(permission.name());
-        entity.setPermType(permission.type().name());
-        entity.setModuleCode(resolveModuleCode(permission));
-        entity.setMenuId(resolveMenuId(permission.page()));
+        entity.setPermName(StringUtils.hasText(permName) ? permName : permCode);
+        entity.setPermType(StringUtils.hasText(permType) ? permType : PermissionType.OTHER.name());
+        entity.setModuleCode(resolveModuleCode(pageCode, permCode));
+        entity.setMenuId(resolveMenuId(pageCode));
         entity.setStatus(OrgStatus.ENABLED.name());
         try {
             sysPermissionMapper.insert(entity);
@@ -127,8 +157,8 @@ public class PermissionScanner implements ApplicationRunner {
     /**
      * 解析所属模块：优先取所属页面编码的首段，无页面时取权限码首段。
      */
-    private String resolveModuleCode(Permission permission) {
-        String source = StringUtils.hasText(permission.page()) ? permission.page() : permission.code();
+    private String resolveModuleCode(String pageCode, String permCode) {
+        String source = StringUtils.hasText(pageCode) ? pageCode : permCode;
         int index = source.indexOf('_');
         return index > 0 ? source.substring(0, index) : source;
     }

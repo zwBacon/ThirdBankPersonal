@@ -18,6 +18,7 @@ import com.target.ydbank.iam.core.BizException;
 import com.target.ydbank.iam.core.DataScopeInterceptor;
 import com.target.ydbank.iam.core.ErrorCode;
 import com.target.ydbank.iam.core.IdempotentUtil;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,7 @@ import java.util.function.Supplier;
  * 需要读取其他模块的全局字典时使用显式旁路，禁止依赖缺失 module_code 放行。
  */
 @Service
+@Slf4j
 public class PlatformDictServiceImpl implements PlatformDictService {
 
     /** 新增字典类型幂等业务类型 */
@@ -263,6 +265,7 @@ public class PlatformDictServiceImpl implements PlatformDictService {
 
     private PltDictType findTypeByCode(String dictTypeCode) {
         if (!StringUtils.hasText(dictTypeCode)) {
+            log.info("findTypeByCode dictTypeCode is empty:{}",dictTypeCode);
             throw new BizException(ErrorCode.PARAM_MISSING);
         }
         return dictTypeMapper.selectOne(Wrappers.<PltDictType>lambdaQuery()

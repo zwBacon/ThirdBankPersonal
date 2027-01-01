@@ -223,16 +223,31 @@ class PlatformFileServiceImplTest {
     }
 
     @Test
+    @DisplayName("R-035 直传登记：缺少幂等键时拒绝登记，不落文件与版本元信息")
+    void commitShouldRejectMissingIdempotentKey() {
+        FileCommitDTO dto = commitDto();
+
+        BizException exception = assertThrows(BizException.class, () -> fileService.commit(dto, null));
+
+        assertEquals(ErrorCode.PARAM_MISSING.getCode(), exception.getCode());
+        verify(pltFileVersionMapper, never()).insert(any(PltFileVersion.class));
+        verify(pltFileMapper, never()).insert(any(PltFile.class));
+    }
+
+    @Test
+    @DisplayName("R-035 直传登记：携带幂等键时按登记业务类型抢占键位后才登记")
+    void commitShouldAcquireIdempotentKeyBeforeRegister() {
+        fileService.commit(commitDto(), IDEMPOTENT_KEY);
+
+        verify(valueOperations).setIfAbsent(eq("ydbank:idempotent:PLATFORM_FILE_COMMIT:" + IDEMPOTENT_KEY),
+                eq("1"), any(Duration.class));
+        verify(pltFileVersionMapper).insert(any(PltFileVersion.class));
+    }
+
+    @Test
     @DisplayName("R-032 直传登记：只登记元信息，不再上传文件内容")
     void commitShouldRegisterMetadataOnly() throws Exception {
-        FileCommitDTO dto = new FileCommitDTO();
-        dto.setFileName("contract.pdf");
-        dto.setStorageBucket(BUCKET);
-        dto.setStoragePath("file/PRODUCT/APPROVAL/BIZ-1/7001/v1_contract.pdf");
-        dto.setSizeBytes(4096L);
-        dto.setMimeType("application/pdf");
-        dto.setBizType("APPROVAL");
-        dto.setBizId("BIZ-1");
+        FileCommitDTO dto = commitDto();
 
         FileVO vo = fileService.commit(dto, IDEMPOTENT_KEY);
 
@@ -242,6 +257,18 @@ class PlatformFileServiceImplTest {
         verify(pltFileVersionMapper).insert(versionCaptor.capture());
         assertEquals(1, versionCaptor.getValue().getVersionNo().intValue());
         assertEquals(dto.getStoragePath(), versionCaptor.getValue().getStoragePath());
+    }
+
+    private FileCommitDTO commitDto() {
+        FileCommitDTO dto = new FileCommitDTO();
+        dto.setFileName("contract.pdf");
+        dto.setStorageBucket(BUCKET);
+        dto.setStoragePath("file/PRODUCT/APPROVAL/BIZ-1/7001/v1_contract.pdf");
+        dto.setSizeBytes(4096L);
+        dto.setMimeType("application/pdf");
+        dto.setBizType("APPROVAL");
+        dto.setBizId("BIZ-1");
+        return dto;
     }
 
     @Test

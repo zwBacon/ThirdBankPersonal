@@ -124,7 +124,7 @@ function clear() {
 <template>
   <div ref="rootRef" class="yd-tree-select" :class="{ 'is-disabled': disabled }">
     <div class="yd-control yd-tree-select__trigger" :class="`yd-control--${size}`" @click="open = !open">
-      <span class="yd-tree-select__value">{{ labelText }}</span>
+      <span class="yd-tree-select__value" :class="{ 'is-placeholder': selectedValues.length === 0 }">{{ labelText }}</span>
       <button
         v-if="clearable && selectedValues.length > 0 && !disabled"
         type="button"
@@ -190,6 +190,11 @@ function clear() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 未选择时输入框内为灰色占位文案，占位文案不进入展开列表 */
+.yd-tree-select__value.is-placeholder {
+  color: var(--yd-text-tertiary);
 }
 
 .yd-tree-select__clear {

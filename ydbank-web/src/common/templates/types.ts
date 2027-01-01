@@ -4,7 +4,8 @@
 export interface StandardListPageProps {
   /** 列表标题 */
   title?: string
-  total?: number
+  /** 总条数：后端 long 字符串化，控件内部归一 */
+  total?: number | string
   pageNum?: number
   pageSize?: number
   pageSizes?: number[]

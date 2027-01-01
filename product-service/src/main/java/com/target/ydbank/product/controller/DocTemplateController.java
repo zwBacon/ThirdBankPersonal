@@ -7,6 +7,7 @@ import com.target.ydbank.iam.core.Result;
 import com.target.ydbank.product.dto.DocPlaceholderMapDTO;
 import com.target.ydbank.product.dto.DocScriptVO;
 import com.target.ydbank.product.dto.DocTemplateContentVO;
+import com.target.ydbank.product.dto.DocTemplateLogicDTO;
 import com.target.ydbank.product.dto.DocTemplateQueryDTO;
 import com.target.ydbank.product.dto.DocTemplateUpdateDTO;
 import com.target.ydbank.product.dto.DocTemplateUploadDTO;
@@ -30,8 +31,9 @@ import java.util.List;
 /**
  * 文档模板管理接口。
  * <p>
- * 依据《产品中心》11.6：上传模板、扫描占位符、绑定取数脚本与参数、映射字段、启用停用、预览、下载、删除。
- * 取数脚本只能从已注册清单中选择，运行时禁止执行自由输入 SQL（R-029、R-030）。
+ * 依据《产品中心》11.6：上传模板并自动识别占位符 → 配置取数逻辑与必需入参 →
+ * 解析结果字段 → 建立「结果字段 → 占位符」映射 → 启用停用、预览、下载、删除。
+ * 取数逻辑只能从已注册脚本中选择，运行时禁止执行自由输入 SQL（R-029、R-030）。
  */
 @RestController
 @RequestMapping("/product/doc-template")
@@ -59,7 +61,7 @@ public class DocTemplateController {
     }
 
     /**
-     * 修改模板：编码与类型不可修改，传入正文即重新扫描占位符。
+     * 修改模板：编码与类型不可修改，传入新的模板文件即重新识别占位符。
      */
     @Permission(code = "PRODUCT_DOC_TEMPLATE_UPDATE", name = "文档模板修改",
             type = PermissionType.UPDATE, page = "PRODUCT_CONFIG_DOC_TEMPLATE")
@@ -72,7 +74,21 @@ public class DocTemplateController {
     }
 
     /**
-     * 映射占位符：与取数脚本输出字段或产品字段建立映射。
+     * 配置取数逻辑：绑定已注册脚本并配置其必需入参。
+     */
+    @Permission(code = "PRODUCT_DOC_TEMPLATE_MAPPING", name = "文档模板取数逻辑配置",
+            type = PermissionType.UPDATE, page = "PRODUCT_CONFIG_DOC_TEMPLATE")
+    @PutMapping("/{templateId}/logic")
+    public Result<Void> saveLogic(@PathVariable("templateId") Long templateId,
+                                  @Valid @RequestBody DocTemplateLogicDTO dto,
+                                  @RequestHeader(value = IDEMPOTENT_KEY_HEADER, required = false)
+                                  String idempotentKey) {
+        docTemplateService.saveLogic(templateId, dto, idempotentKey);
+        return Result.ok();
+    }
+
+    /**
+     * 映射占位符：建立「结果字段 → 占位符」的对应关系。
      */
     @Permission(code = "PRODUCT_DOC_TEMPLATE_MAPPING", name = "文档模板占位符映射",
             type = PermissionType.UPDATE, page = "PRODUCT_CONFIG_DOC_TEMPLATE")
@@ -86,7 +102,7 @@ public class DocTemplateController {
     }
 
     /**
-     * 启用模板：占位符须全部完成映射且已绑定已注册脚本。
+     * 启用模板：取数逻辑与必需入参须完整，占位符须全部完成映射且结果字段有效。
      */
     @Permission(code = "PRODUCT_DOC_TEMPLATE_ENABLE", name = "文档模板启用",
             type = PermissionType.UPDATE, page = "PRODUCT_CONFIG_DOC_TEMPLATE")
@@ -132,13 +148,16 @@ public class DocTemplateController {
     }
 
     /**
-     * 已注册取数脚本清单。
+     * 已注册取数脚本清单及其结果字段。
+     *
+     * @param prodTypeId 产品类型，用于解析动态输出的脚本结果字段
      */
     @Permission(code = "PRODUCT_DOC_TEMPLATE_SCRIPT_LIST", name = "取数脚本清单查询",
             type = PermissionType.QUERY, page = "PRODUCT_CONFIG_DOC_TEMPLATE")
     @GetMapping("/scripts")
-    public Result<List<DocScriptVO>> listScripts() {
-        return Result.ok(docTemplateService.listScripts());
+    public Result<List<DocScriptVO>> listScripts(
+            @RequestParam(value = "prodTypeId", required = false) Long prodTypeId) {
+        return Result.ok(docTemplateService.listScripts(prodTypeId));
     }
 
     /**

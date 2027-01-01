@@ -5,6 +5,8 @@ import com.target.ydbank.iam.core.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.io.Serial;
+
 /**
  * 审批流模板，对应 plt_approval_flow：同一模块同一业务类型仅允许一条启用中的模板（R-015）。
  */
@@ -13,6 +15,7 @@ import lombok.EqualsAndHashCode;
 @TableName("plt_approval_flow")
 public class PltApprovalFlow extends BaseEntity {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /** 所属模块编码，数据按模块隔离 */

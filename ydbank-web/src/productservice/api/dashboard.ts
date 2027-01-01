@@ -7,29 +7,31 @@ import { productApi } from './client'
 /** 维度统计项 */
 export interface NameCountVO {
   name: string
-  total: number
+  /** 计数字段：后端 long 统一字符串化 */
+  total: string
 }
 
 /** 最近操作动态 */
 export interface OperationLogVO {
-  id: number
+  id: string
   operateType: string | null
   targetType: string | null
   targetId: string | null
   targetName: string | null
-  operatorId: number | null
+  operatorId: string | null
   operateTime: string
   remark: string | null
 }
 
 /** 产品看板指标 */
 export interface DashboardVO {
-  totalCount: number
+  /** 以下计数由后端 long 序列化为字符串 */
+  totalCount: string
   statusDistribution: NameCountVO[]
   typeDistribution: NameCountVO[]
-  newCount: number
-  pendingApprovalCount: number
-  expiringCount: number
+  newCount: string
+  pendingApprovalCount: string
+  expiringCount: string
   recentOperations: OperationLogVO[]
   statTime: string
 }

@@ -5,6 +5,7 @@ import com.target.ydbank.config.org.entity.SysRole;
 import com.target.ydbank.config.org.entity.SysUser;
 import com.target.ydbank.config.org.enums.OrgStatus;
 import com.target.ydbank.config.org.mapper.SysMenuMapper;
+import com.target.ydbank.config.org.mapper.SysPermissionMapper;
 import com.target.ydbank.config.org.mapper.SysRoleMapper;
 import com.target.ydbank.config.org.mapper.SysUserMapper;
 import com.target.ydbank.iam.core.BizException;
@@ -57,6 +58,9 @@ class SysUserContractServiceImplTest {
     private SysMenuMapper sysMenuMapper;
 
     @Mock
+    private SysPermissionMapper sysPermissionMapper;
+
+    @Mock
     private SysUserPermissionService sysUserPermissionService;
 
     private SysUserContractServiceImpl contractService;
@@ -64,28 +68,47 @@ class SysUserContractServiceImplTest {
     @BeforeEach
     void setUp() {
         contractService = new SysUserContractServiceImpl(sysUserMapper, sysRoleMapper, sysMenuMapper,
-                sysUserPermissionService, INITIAL_PASSWORD);
+                sysPermissionMapper, sysUserPermissionService, INITIAL_PASSWORD);
     }
 
     @Test
-    @DisplayName("登录要素：返回密码哈希、首登标志、超级管理员标志、角色编码与模块范围")
+    @DisplayName("登录要素：返回密码哈希、首登标志、角色编码与角色授权模块范围")
     void getUserByUsernameShouldAssembleLoginElements() {
-        when(sysUserMapper.selectOne(any())).thenReturn(user());
+        when(sysUserMapper.selectOne(any())).thenReturn(user(0));
         when(sysUserPermissionService.resolveActiveRoleIds(USER_ID))
                 .thenReturn(new LinkedHashSet<>(List.of(2201L, 2202L)));
         when(sysRoleMapper.selectBatchIds(any())).thenReturn(List.of(
                 role(2201L, "SYSTEM_ADMIN"), role(2202L, "AUDITOR")));
         when(sysRoleMapper.selectModuleCodesByRoleIds(any())).thenReturn(List.of("CONFIG", "PRODUCT"));
 
-        ConfigUserDTO dto = contractService.getUserByUsername("admin");
+        ConfigUserDTO dto = contractService.getUserByUsername("system");
 
         assertEquals(USER_ID, dto.getUserId());
         assertEquals("$2a$10$hash", dto.getPasswordHash());
         assertTrue(dto.getFirstLogin());
-        assertTrue(dto.getSuperAdmin());
+        assertFalse(dto.getSuperAdmin());
         assertEquals(OrgStatus.ENABLED.name(), dto.getStatus());
         assertEquals(List.of("SYSTEM_ADMIN", "AUDITOR"), dto.getRoleCodes());
         assertEquals(List.of("CONFIG", "PRODUCT"), dto.getModuleScopes());
+        verify(sysRoleMapper, never()).selectEnabledModuleCodes();
+    }
+
+    @Test
+    @DisplayName("超级管理员登录要素：模块范围为全部启用模块，不读角色模块关联")
+    void superAdminLoginElementsShouldIgnoreRoleModuleGrants() {
+        when(sysUserMapper.selectOne(any())).thenReturn(user(1));
+        when(sysUserPermissionService.resolveActiveRoleIds(USER_ID)).thenReturn(new LinkedHashSet<>());
+        when(sysRoleMapper.selectEnabledModuleCodes()).thenReturn(List.of(
+                "CONFIG", "IAM", "PRODUCT", "DEPOSIT", "MARKETING", "REPORT", "BATCH"));
+
+        ConfigUserDTO dto = contractService.getUserByUsername("admin");
+
+        assertTrue(dto.getSuperAdmin());
+        assertTrue(dto.getFirstLogin());
+        assertTrue(dto.getRoleCodes().isEmpty());
+        assertEquals(List.of("CONFIG", "IAM", "PRODUCT", "DEPOSIT", "MARKETING", "REPORT", "BATCH"),
+                dto.getModuleScopes());
+        verify(sysRoleMapper, never()).selectModuleCodesByRoleIds(any());
     }
 
     @Test
@@ -102,7 +125,7 @@ class SysUserContractServiceImplTest {
     @Test
     @DisplayName("R-007 密码更新：原样落库 BCrypt 哈希且不改动首登标志")
     void updatePasswordShouldStoreHashOnly() {
-        when(sysUserMapper.selectById(USER_ID)).thenReturn(user());
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(0));
         when(sysUserMapper.updatePasswordHash(eq(USER_ID), anyString(), any())).thenReturn(1);
 
         contractService.updatePassword(USER_ID, new PasswordUpdateCommand("$2a$10$newHash"));
@@ -115,7 +138,7 @@ class SysUserContractServiceImplTest {
     @Test
     @DisplayName("R-007 密码重置：未传初始口令时使用配置初始口令并置首登标志")
     void resetPasswordShouldEncodeInitialPassword() {
-        when(sysUserMapper.selectById(USER_ID)).thenReturn(user());
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(0));
         when(sysUserMapper.updatePassword(eq(USER_ID), anyString(), eq(1), any())).thenReturn(1);
 
         contractService.resetPassword(USER_ID, new PasswordResetCommand(null));
@@ -130,7 +153,7 @@ class SysUserContractServiceImplTest {
     void getUserMenuTreeShouldBuildHierarchy() {
         SysMenuRowVO parent = menuRow(3004L, null, "机构管理");
         SysMenuRowVO child = menuRow(3006L, 3004L, "机构列表");
-        when(sysUserMapper.selectById(USER_ID)).thenReturn(user());
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(0));
         when(sysUserPermissionService.resolveActiveRoleIds(USER_ID)).thenReturn(new LinkedHashSet<>(List.of(2201L)));
         when(sysMenuMapper.selectMenusByRoleIds(any())).thenReturn(List.of(parent, child));
 
@@ -140,32 +163,78 @@ class SysUserContractServiceImplTest {
         assertEquals(3004L, tree.get(0).getId());
         assertEquals(1, tree.get(0).getChildren().size());
         assertEquals(3006L, tree.get(0).getChildren().get(0).getId());
+        verify(sysMenuMapper, never()).selectAllEnabledMenus();
+    }
+
+    @Test
+    @DisplayName("超级管理员菜单树：返回全部启用可见菜单，不读角色菜单关联")
+    void superAdminMenuTreeShouldReturnAllEnabledMenus() {
+        SysMenuRowVO parent = menuRow(3001L, null, "配置中心");
+        parent.setModuleCode("CONFIG");
+        SysMenuRowVO child = menuRow(3003L, 3001L, "机构管理");
+        child.setModuleCode("CONFIG");
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(1));
+        when(sysMenuMapper.selectAllEnabledMenus()).thenReturn(List.of(parent, child));
+
+        List<ConfigMenuNodeDTO> tree = contractService.getUserMenuTree(USER_ID);
+
+        assertEquals(1, tree.size());
+        assertEquals("CONFIG", tree.get(0).getModuleCode());
+        assertEquals(3003L, tree.get(0).getChildren().get(0).getId());
+        verify(sysMenuMapper, never()).selectMenusByRoleIds(any());
+        verify(sysUserPermissionService, never()).resolveActiveRoleIds(any());
     }
 
     @Test
     @DisplayName("权限码：返回岗位角色与附加角色并集")
     void getUserPermissionsShouldReturnUnion() {
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(0));
         when(sysUserPermissionService.resolveUserPermissions(USER_ID))
                 .thenReturn(new LinkedHashSet<>(List.of("CONFIG_ORG_CREATE", "CONFIG_ORG_QUERY")));
 
         assertEquals(List.of("CONFIG_ORG_CREATE", "CONFIG_ORG_QUERY"),
                 contractService.getUserPermissions(USER_ID));
+        verify(sysPermissionMapper, never()).selectEnabledPermCodes();
+    }
+
+    @Test
+    @DisplayName("超级管理员权限码：返回全部启用权限，不读角色权限关联")
+    void superAdminPermissionsShouldReturnAllEnabled() {
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(1));
+        when(sysPermissionMapper.selectEnabledPermCodes())
+                .thenReturn(List.of("CONFIG_ORG_QUERY", "PRODUCT_LEDGER_LIST"));
+
+        assertEquals(List.of("CONFIG_ORG_QUERY", "PRODUCT_LEDGER_LIST"),
+                contractService.getUserPermissions(USER_ID));
+        verify(sysUserPermissionService, never()).resolveUserPermissions(any());
     }
 
     @Test
     @DisplayName("模块范围：无生效角色时返回空集合")
     void getUserModuleScopesShouldBeEmptyWithoutRole() {
-        when(sysUserMapper.selectById(USER_ID)).thenReturn(user());
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(0));
         when(sysUserPermissionService.resolveActiveRoleIds(USER_ID)).thenReturn(new LinkedHashSet<>());
 
         assertTrue(contractService.getUserModuleScopes(USER_ID).isEmpty());
         verify(sysRoleMapper, never()).selectModuleCodesByRoleIds(any());
+        verify(sysRoleMapper, never()).selectEnabledModuleCodes();
+    }
+
+    @Test
+    @DisplayName("超级管理员模块范围：返回全部启用模块")
+    void superAdminModuleScopesShouldReturnAllEnabledModules() {
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(1));
+        when(sysRoleMapper.selectEnabledModuleCodes()).thenReturn(List.of(
+                "CONFIG", "IAM", "PRODUCT", "DEPOSIT", "MARKETING", "REPORT", "BATCH"));
+
+        assertEquals(7, contractService.getUserModuleScopes(USER_ID).size());
+        verify(sysUserPermissionService, never()).resolveActiveRoleIds(any());
     }
 
     @Test
     @DisplayName("密码更新：缺少哈希时返回参数缺失")
     void updatePasswordShouldRejectMissingHash() {
-        when(sysUserMapper.selectById(USER_ID)).thenReturn(user());
+        when(sysUserMapper.selectById(USER_ID)).thenReturn(user(0));
 
         BizException exception = assertThrows(BizException.class,
                 () -> contractService.updatePassword(USER_ID, new PasswordUpdateCommand(" ")));
@@ -174,11 +243,11 @@ class SysUserContractServiceImplTest {
         assertFalse(exception.getCode() == 0);
     }
 
-    private SysUser user() {
+    private SysUser user(int superAdminFlag) {
         SysUser user = new SysUser();
         user.setId(USER_ID);
-        user.setUsername("admin");
-        user.setRealName("超级管理员");
+        user.setUsername(superAdminFlag == 1 ? "admin" : "system");
+        user.setRealName(superAdminFlag == 1 ? "超级管理员" : "系统管理员");
         user.setPassword("$2a$10$hash");
         user.setOrgId(2001L);
         user.setDeptId(2101L);
@@ -186,7 +255,7 @@ class SysUserContractServiceImplTest {
         user.setRoleId(2201L);
         user.setStatus(OrgStatus.ENABLED.name());
         user.setFirstLoginFlag(1);
-        user.setSuperAdminFlag(1);
+        user.setSuperAdminFlag(superAdminFlag);
         user.setDelFlag(0);
         return user;
     }
@@ -216,7 +285,7 @@ class SysUserContractServiceImplTest {
     @Test
     @DisplayName("登录要素：角色编码以岗位角色为首个主角色")
     void roleCodesShouldPutPositionRoleFirst() {
-        when(sysUserMapper.selectOne(any())).thenReturn(user());
+        when(sysUserMapper.selectOne(any())).thenReturn(user(0));
         when(sysUserPermissionService.resolveActiveRoleIds(USER_ID))
                 .thenReturn(new LinkedHashSet<>(List.of(2202L, 2201L)));
         when(sysRoleMapper.selectBatchIds(any())).thenReturn(List.of(

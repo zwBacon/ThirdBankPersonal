@@ -9,6 +9,7 @@ com\target\ydbank\config\platform\service\PlatformCalendarServiceImplTest.class
 com\target\ydbank\config\platform\support\DataScopeBypassTest.class
 com\target\ydbank\config\approval\service\ApprovalTimeoutServiceImplTest.class
 com\target\ydbank\config\org\service\SysUserServiceImplTest.class
+com\target\ydbank\config\platform\file\controller\ConfigFileInternalControllerTest.class
 com\target\ydbank\config\org\service\SysUserPermissionServiceImplTest.class
 com\target\ydbank\config\org\support\PermissionCachePublisherTest.class
 com\target\ydbank\config\org\service\SysPositionServiceImplTest.class

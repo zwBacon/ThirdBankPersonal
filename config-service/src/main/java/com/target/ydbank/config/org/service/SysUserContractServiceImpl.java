@@ -5,6 +5,7 @@ import com.target.ydbank.config.org.dto.SysMenuRowVO;
 import com.target.ydbank.config.org.entity.SysRole;
 import com.target.ydbank.config.org.entity.SysUser;
 import com.target.ydbank.config.org.mapper.SysMenuMapper;
+import com.target.ydbank.config.org.mapper.SysPermissionMapper;
 import com.target.ydbank.config.org.mapper.SysRoleMapper;
 import com.target.ydbank.config.org.mapper.SysUserMapper;
 import com.target.ydbank.iam.core.BizException;
@@ -29,8 +30,9 @@ import java.util.Set;
 /**
  * 配置中心用户契约实现：登录要素、密码维护、菜单树、权限码与模块范围。
  * <p>
- * 依据《安全与认证》7.1~7.4：登录需要密码哈希、首登标志、角色与模块范围；
- * 权限并集遵循 R-009，密码只接收/返回哈希。
+ * 依据《安全与认证》7.1~7.4、7.6：登录需要密码哈希、首登标志、角色与模块范围；
+ * 普通用户权限并集遵循 R-009；超级管理员的菜单、权限码与模块范围由 {@code superAdmin} 标志直接给出全量，
+ * 不读取角色菜单、角色权限、角色模块关联表。密码只接收/返回哈希。
  */
 @Service
 public class SysUserContractServiceImpl implements SysUserContractService {
@@ -47,6 +49,8 @@ public class SysUserContractServiceImpl implements SysUserContractService {
 
     private final SysMenuMapper sysMenuMapper;
 
+    private final SysPermissionMapper sysPermissionMapper;
+
     private final SysUserPermissionService sysUserPermissionService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -54,12 +58,13 @@ public class SysUserContractServiceImpl implements SysUserContractService {
     private final String initialPassword;
 
     public SysUserContractServiceImpl(SysUserMapper sysUserMapper, SysRoleMapper sysRoleMapper,
-                                      SysMenuMapper sysMenuMapper,
+                                      SysMenuMapper sysMenuMapper, SysPermissionMapper sysPermissionMapper,
                                       SysUserPermissionService sysUserPermissionService,
                                       @Value("${ydbank.config.initial-password:Ydbank@123456}") String initialPassword) {
         this.sysUserMapper = sysUserMapper;
         this.sysRoleMapper = sysRoleMapper;
         this.sysMenuMapper = sysMenuMapper;
+        this.sysPermissionMapper = sysPermissionMapper;
         this.sysUserPermissionService = sysUserPermissionService;
         this.initialPassword = initialPassword;
     }
@@ -72,6 +77,7 @@ public class SysUserContractServiceImpl implements SysUserContractService {
         if (user == null) {
             throw new BizException(ErrorCode.USER_NOT_FOUND);
         }
+        boolean superAdmin = isSuperAdmin(user);
         Set<Long> activeRoleIds = sysUserPermissionService.resolveActiveRoleIds(user.getId());
         ConfigUserDTO dto = new ConfigUserDTO();
         dto.setUserId(user.getId());
@@ -80,9 +86,9 @@ public class SysUserContractServiceImpl implements SysUserContractService {
         dto.setPasswordHash(user.getPassword());
         dto.setFirstLogin(user.getFirstLoginFlag() != null && user.getFirstLoginFlag() == FIRST_LOGIN_FLAG);
         dto.setStatus(user.getStatus());
-        dto.setSuperAdmin(user.getSuperAdminFlag() != null && user.getSuperAdminFlag() == SUPER_ADMIN_FLAG);
+        dto.setSuperAdmin(superAdmin);
         dto.setRoleCodes(resolveRoleCodes(activeRoleIds));
-        dto.setModuleScopes(resolveModuleScopes(activeRoleIds));
+        dto.setModuleScopes(superAdmin ? allEnabledModuleCodes() : resolveModuleScopes(activeRoleIds));
         dto.setOrgId(user.getOrgId());
         dto.setDeptId(user.getDeptId());
         dto.setPositionId(user.getPositionId());
@@ -124,7 +130,10 @@ public class SysUserContractServiceImpl implements SysUserContractService {
 
     @Override
     public List<ConfigMenuNodeDTO> getUserMenuTree(Long userId) {
-        requireUser(userId);
+        SysUser user = requireUser(userId);
+        if (isSuperAdmin(user)) {
+            return buildMenuTree(sysMenuMapper.selectAllEnabledMenus());
+        }
         Set<Long> activeRoleIds = sysUserPermissionService.resolveActiveRoleIds(userId);
         if (activeRoleIds.isEmpty()) {
             return List.of();
@@ -134,13 +143,33 @@ public class SysUserContractServiceImpl implements SysUserContractService {
 
     @Override
     public List<String> getUserPermissions(Long userId) {
+        SysUser user = requireUser(userId);
+        if (isSuperAdmin(user)) {
+            List<String> codes = sysPermissionMapper.selectEnabledPermCodes();
+            return codes == null ? List.of() : codes;
+        }
         return new ArrayList<>(sysUserPermissionService.resolveUserPermissions(userId));
     }
 
     @Override
     public List<String> getUserModuleScopes(Long userId) {
-        requireUser(userId);
+        SysUser user = requireUser(userId);
+        if (isSuperAdmin(user)) {
+            return allEnabledModuleCodes();
+        }
         return resolveModuleScopes(sysUserPermissionService.resolveActiveRoleIds(userId));
+    }
+
+    private boolean isSuperAdmin(SysUser user) {
+        return user.getSuperAdminFlag() != null && user.getSuperAdminFlag() == SUPER_ADMIN_FLAG;
+    }
+
+    /**
+     * 启用模块全量，顺序与模块注册排序一致。
+     */
+    private List<String> allEnabledModuleCodes() {
+        List<String> codes = sysRoleMapper.selectEnabledModuleCodes();
+        return codes == null ? List.of() : List.copyOf(codes);
     }
 
     private SysUser requireUser(Long userId) {

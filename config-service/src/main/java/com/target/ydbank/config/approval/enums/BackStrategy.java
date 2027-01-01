@@ -5,10 +5,10 @@ package com.target.ydbank.config.approval.enums;
  */
 public enum BackStrategy {
 
-    /** 退回上一节点；首节点退回时回到提交人（实例置待提交） */
+    /** 退回上一节点；首节点没有上一节点，不允许配置与执行 */
     PREV_NODE,
 
-    /** 退回指定节点；当前表结构未定义目标节点字段，暂按上一节点处理 [待确认] */
+    /** 退回指定节点；按节点 back_target_node_code 定位当前节点之前的目标节点 */
     SPECIFIED_NODE,
 
     /** 终止流程 */

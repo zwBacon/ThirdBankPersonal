@@ -8,7 +8,7 @@ import {
   YdConfirmDialog,
   YdDatePicker,
   YdDialog,
-  YdNumberInput,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTextarea,
@@ -77,7 +77,8 @@ const addSubmitting = ref(false)
 const addFormRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
 const addForm = reactive({
-  delegateeId: null as number | null,
+  /** 被委托人用户 ID 为雪花 ID，以文本录入并按字符串传递 */
+  delegateeId: null as string | null,
   bizType: null as SelectValue | null,
   startDate: '',
   endDate: '',
@@ -110,12 +111,13 @@ async function handleAdd() {
     startDate: addForm.startDate,
     endDate: addForm.endDate,
   })
-  if (!result?.valid) return
+  const delegateeId = addForm.delegateeId
+  if (!result?.valid || !delegateeId) return
 
   addSubmitting.value = true
   try {
     await approvalDelegateApi.add({
-      delegateeId: Number(addForm.delegateeId),
+      delegateeId,
       bizType: addForm.bizType === null ? undefined : String(addForm.bizType),
       startDate: addForm.startDate,
       endDate: addForm.endDate,
@@ -135,7 +137,7 @@ const editSubmitting = ref(false)
 const editFormRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
 const editForm = reactive({
-  id: null as number | null,
+  id: null as string | null,
   delegatorName: '',
   delegateeName: '',
   bizType: null as SelectValue | null,
@@ -289,24 +291,21 @@ onMounted(load)
               </td>
               <td>{{ row.remark ?? '—' }}</td>
               <td class="yd-delegate__row-actions">
-                <button
+                <YdIconButton
                   v-if="row.status !== 'REVOKED'"
                   v-permission="'CONFIG_PLATFORM_APPROVAL_DELEGATE_UPDATE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="edit"
+                  text="修改委托"
                   @click="openEdit(row)"
-                >
-                  修改
-                </button>
-                <button
+                />
+                <YdIconButton
                   v-if="row.status !== 'REVOKED'"
                   v-permission="'CONFIG_PLATFORM_APPROVAL_DELEGATE_REVOKE'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="revoke"
+                  type="danger"
+                  text="撤销委托"
                   @click="revoke(row)"
-                >
-                  撤销
-                </button>
+                />
               </td>
             </tr>
             <tr v-if="rows.length === 0">
@@ -332,7 +331,7 @@ onMounted(load)
         <template #group-delegate>
           <label class="yd-field">
             <span class="yd-field__label">被委托人用户 ID<span class="yd-field__required">*</span></span>
-            <YdNumberInput v-model="addForm.delegateeId" :min="1" placeholder="被委托人 userId" />
+            <input v-model="addForm.delegateeId" class="yd-control" placeholder="被委托人 userId" />
           </label>
           <label class="yd-field">
             <span class="yd-field__label">业务类型</span>

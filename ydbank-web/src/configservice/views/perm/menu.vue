@@ -9,6 +9,7 @@ import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
+  YdIconButton,
   YdNumberInput,
   YdRadioGroup,
   YdSelect,
@@ -101,14 +102,14 @@ function handleReset() {
 
 /* ==================== 新增 / 修改 ==================== */
 const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const submitting = ref(false)
 const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
 const form = reactive({
   menuName: '',
   menuCode: '',
-  parentId: null as SelectValue | null,
+  parentId: null as string | null,
   menuType: 'PAGE' as SelectValue,
   routePath: '',
   component: '',
@@ -129,7 +130,7 @@ const formRules: FormRules = {
 }
 
 /** 上级菜单选项：排除自身及其子树，避免形成环 */
-function toTreeNodes(nodes: SysMenuVO[], excludeId: number | null): TreeNode[] {
+function toTreeNodes(nodes: SysMenuVO[], excludeId: string | null): TreeNode[] {
   return nodes
     .filter((node) => node.id !== excludeId)
     .map((node) => ({
@@ -141,7 +142,7 @@ function toTreeNodes(nodes: SysMenuVO[], excludeId: number | null): TreeNode[] {
 
 const parentOptions = computed<TreeNode[]>(() => toTreeNodes(tree.value, editingId.value))
 
-function openCreate(parentId: number | null) {
+function openCreate(parentId: string | null) {
   editingId.value = null
   form.menuName = ''
   form.menuCode = ''
@@ -189,7 +190,7 @@ async function handleSubmit() {
       menuName: form.menuName,
       menuCode: form.menuCode,
       moduleCode: String(query.moduleCode),
-      parentId: form.parentId === null ? null : Number(form.parentId),
+      parentId: form.parentId,
       menuType: String(form.menuType),
       routePath: form.routePath || undefined,
       component: form.component || undefined,
@@ -332,62 +333,49 @@ onMounted(load)
             <td>{{ row.visible === 1 ? '显示' : '隐藏' }}</td>
             <td>{{ row.buildStatus === 'ENABLED' ? '已建成' : '建设中' }}</td>
             <td class="yd-list-page__sort">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_MENU_SORT'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
-                aria-label="上移"
+                icon="sort-up"
+                text="上移"
                 @click="move(row, -1)"
-              >
-                ↑
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_MENU_SORT'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
-                aria-label="下移"
+                icon="sort-down"
+                text="下移"
                 @click="move(row, 1)"
-              >
-                ↓
-              </button>
+              />
             </td>
             <td>
               <YdTag :text="statusText(row.status)" :type="row.status === 'ENABLED' ? 'success' : 'default'" />
             </td>
             <td>{{ formatDateTime(row.updateTime) }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_MENU_CREATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="add"
+                text="新增下级菜单"
                 @click="openCreate(row.id)"
-              >
-                新增下级
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_MENU_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改菜单"
                 @click="openEdit(row)"
-              >
-                修改
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_MENU_VISIBLE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="row.visible === 1 ? '隐藏菜单' : '显示菜单'"
                 @click="toggleVisible(row)"
-              >
-                {{ row.visible === 1 ? '隐藏' : '显示' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_MENU_DELETE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="delete"
+                type="danger"
+                text="删除菜单"
                 @click="removeMenu(row)"
-              >
-                删除
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

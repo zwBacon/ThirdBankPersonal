@@ -4,6 +4,9 @@ import com.target.ydbank.iam.core.BizException;
 import com.target.ydbank.iam.core.DataScopeInterceptor;
 import com.target.ydbank.iam.core.ErrorCode;
 import com.target.ydbank.iam.core.ModuleContext;
+import com.target.ydbank.iam.core.TraceIdUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.util.StringUtils;
 
 import java.util.Locale;
@@ -12,10 +15,12 @@ import java.util.function.Supplier;
 /**
  * 模块范围入口：R-021 要求所有平台能力查询按 module_code 隔离。
  * <p>
- * 普通用户只能操作当前模块；超级管理员可显式指定模块或跨模块查看。
+ * 普通用户只能在网关模块或其模块范围覆盖的模块内操作；超级管理员可显式指定任意模块或跨模块查看。
  * 跨模块能力一律通过本类显式开启，禁止以缺失 module_code 的方式放行。
  */
 public final class ModuleScope {
+
+    private static final Logger log = LoggerFactory.getLogger(ModuleScope.class);
 
     private ModuleScope() {
     }
@@ -28,7 +33,8 @@ public final class ModuleScope {
     }
 
     /**
-     * 解析目标模块：未指定时取当前模块；指定其他模块时要求超级管理员。
+     * 解析目标模块：未指定时取当前模块；指定其他模块时要求超级管理员或用户模块范围覆盖该模块，
+     * 否则回退到网关签发的模块并记录审计，避免客户端借用显式 moduleCode 越过模块隔离。
      */
     public static String resolve(String requestedModuleCode) {
         String current = current();
@@ -39,8 +45,19 @@ public final class ModuleScope {
         if (target.equals(current)) {
             return current;
         }
-        requireSuperAdmin();
-        return target;
+        if (UserContextHolder.isSuperAdmin() || UserContextHolder.hasModuleScope(target)) {
+            return target;
+        }
+        auditModuleFallback(target, current);
+        return current;
+    }
+
+    /**
+     * 记录模块越权回退审计：显式 moduleCode 未被用户模块范围覆盖时回退到网关签发值。
+     */
+    private static void auditModuleFallback(String requestedModuleCode, String gatewayModuleCode) {
+        log.warn("模块隔离回退审计：userId={}, requestedModuleCode={}, gatewayModuleCode={}, traceId={}",
+                UserContextHolder.get(), requestedModuleCode, gatewayModuleCode, TraceIdUtil.getTraceId());
     }
 
     /**

@@ -40,6 +40,16 @@ public interface PrdDocPlaceholderMapper extends BaseMapper<PrdDocPlaceholder> {
     int countUnmapped(@Param("templateId") Long templateId);
 
     /**
+     * 占位符总数，供列表展示映射进度。
+     */
+    @Select("""
+            SELECT COUNT(1) FROM prd_doc_placeholder
+             WHERE template_id = #{templateId}
+               AND del_flag = 0
+            """)
+    int countByTemplate(@Param("templateId") Long templateId);
+
+    /**
      * 重新扫描时整体失效旧清单（逻辑删除，保留审计痕迹）。
      */
     @Update("""
@@ -52,4 +62,19 @@ public interface PrdDocPlaceholderMapper extends BaseMapper<PrdDocPlaceholder> {
                AND del_flag = 0
             """)
     int logicDeleteByTemplate(@Param("templateId") Long templateId, @Param("operatorId") Long operatorId);
+
+    /**
+     * 取数逻辑变更后重置全部映射：结果字段已变化，旧映射不再可用。
+     */
+    @Update("""
+            UPDATE prd_doc_placeholder
+               SET field_code = NULL,
+                   mapped_flag = 0,
+                   update_by = COALESCE(#{operatorId}, update_by),
+                   update_time = CURRENT_TIMESTAMP,
+                   version = version + 1
+             WHERE template_id = #{templateId}
+               AND del_flag = 0
+            """)
+    int resetMappingByTemplate(@Param("templateId") Long templateId, @Param("operatorId") Long operatorId);
 }

@@ -26,6 +26,7 @@ import java.util.List;
  * <p>
  * 依据《安全与认证》7.1、7.3：
  * 校验验证码 → BCrypt 比对密码 → 首登签发受限令牌 / 非首登签发 accessToken 与 refreshToken；
+ * 超级管理员按 {@code superAdmin} 标志免验证码，并跳过首登受限令牌，直接签发完整令牌；
  * 每次登录成功或失败均写登录日志。
  */
 @Service
@@ -113,7 +114,8 @@ public class AuthService {
         }
 
         loginAttemptService.onSuccess(username);
-        LoginVO loginVO = Boolean.TRUE.equals(user.getFirstLogin())
+        // 超管无论 first_login_flag 取值，一律签发完整令牌，不进入受限改密流程；不改写该标志
+        LoginVO loginVO = Boolean.TRUE.equals(user.getFirstLogin()) && !superAdmin
                 ? issueRestricted(user, requestInfo)
                 : issueFull(user, requestInfo);
         loginLogService.recordSuccess(user.getUserId(), username, requestInfo);
@@ -137,7 +139,7 @@ public class AuthService {
         if (!STATUS_ENABLED.equalsIgnoreCase(user.getStatus())) {
             throw new BizException(ErrorCode.ACCOUNT_DISABLED);
         }
-        if (Boolean.TRUE.equals(user.getFirstLogin())) {
+        if (Boolean.TRUE.equals(user.getFirstLogin()) && !Boolean.TRUE.equals(user.getSuperAdmin())) {
             throw new BizException(ErrorCode.FIRST_LOGIN_REQUIRED);
         }
         JwtTokenProvider.IssuedToken issuedToken = tokenService.issueAccessToken(user, false);

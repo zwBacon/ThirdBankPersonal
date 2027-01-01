@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { saleApi, type SaleProductVO } from '@/productservice/api/sale'
 import { typeApi, type ProdTypeVO } from '@/productservice/api/type'
 import StandardListPage from '@/common/templates/StandardListPage.vue'
-import { YdDialog, YdSelect, YdTag, type SelectOption, type SelectValue } from '@/common/components'
+import { YdDialog, YdIconButton, YdSelect, YdTag, type SelectOption, type SelectValue } from '@/common/components'
 
 /**
  * 可售产品视图（《产品中心》11.9）。
@@ -21,7 +21,7 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<SaleProductVO[]>([])
-const total = ref(0)
+const total = ref<string>('0')
 const prodTypes = ref<ProdTypeVO[]>([])
 
 const prodTypeOptions = computed<SelectOption[]>(() =>
@@ -43,7 +43,7 @@ async function load() {
     const page = await saleApi.page({
       prodName: query.prodName || undefined,
       prodCode: query.prodCode || undefined,
-      prodTypeId: query.prodTypeId === null ? undefined : Number(query.prodTypeId),
+      prodTypeId: query.prodTypeId === null ? undefined : String(query.prodTypeId),
       channelCode: query.channelCode || undefined,
       orgCode: query.orgCode || undefined,
       pageNum: query.pageNum,
@@ -174,14 +174,12 @@ onMounted(async () => {
               <td>{{ listText(row.channelCodes) }}</td>
               <td>{{ listText(row.orgCodes) }}</td>
               <td class="yd-sale__row-actions">
-                <button
+                <YdIconButton
                   v-permission="'PRODUCT_SALE_LIST'"
-                  type="button"
-                  class="yd-btn yd-btn--text yd-btn--sm"
+                  icon="view"
+                  text="产品详情"
                   @click="openDetail(row)"
-                >
-                  详情
-                </button>
+                />
               </td>
             </tr>
             <tr v-if="rows.length === 0">

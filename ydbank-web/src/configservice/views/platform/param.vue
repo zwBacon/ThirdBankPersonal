@@ -7,6 +7,7 @@ import StandardFormPage from '@/common/templates/StandardFormPage.vue'
 import type { FormRules } from '@/common/templates/types'
 import {
   YdDialog,
+  YdIconButton,
   YdSelect,
   YdTag,
   YdTextarea,
@@ -125,15 +126,13 @@ onMounted(load)
             </td>
             <td>{{ row.remark ?? '—' }}</td>
             <td>
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_PARAM_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="edit"
+                text="修改参数值"
                 :disabled="row.editableFlag !== 1"
                 @click="openEdit(row)"
-              >
-                修改
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">

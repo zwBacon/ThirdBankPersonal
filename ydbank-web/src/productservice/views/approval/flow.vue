@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { approvalFlowApi, type FlowDetailVO, type FlowVO, type NodeVO } from '@/common/api/approval'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { approvalFlowApi, type FlowVO } from '@/common/api/approval'
+import { orgOptionApi, type OrgOptionVO } from '@/configservice/api/org'
 import StandardListPage from '@/common/templates/StandardListPage.vue'
-import StandardFormPage from '@/common/templates/StandardFormPage.vue'
-import type { FormRules } from '@/common/templates/types'
+import UserCascadeSelect from '@/productservice/components/UserCascadeSelect.vue'
+import type { UserCascadeValue } from '@/productservice/components/types'
 import {
   YdAddButton,
   YdConfirmDialog,
   YdDialog,
-  YdNumberInput,
+  YdIconButton,
+  YdMultiSelect,
+  YdRadioGroup,
   YdSelect,
   YdTag,
   YdTextarea,
@@ -20,9 +23,13 @@ import { message } from '@/common/utils/message'
 /**
  * 审批流模板配置（《产品中心》11.11 审批中心，复用《平台能力》10.1）。
  * 产品中心复用平台审批能力：查询与写入一律携带 moduleCode=PRODUCT；
- * 固定三节点（初审 → 复审 → 终审）名称与顺序由后端维护，页面只允许调整审批人解析方式与节点策略。
+ * 固定三节点（初审 → 复审 → 终审）名称与顺序由后端维护，自定义节点仅可追加在终审之后。
  */
 const MODULE_CODE = 'PRODUCT'
+
+const MODULE_LABEL = 'PRODUCT · 产品中心'
+
+const TITLE_PREFIX = '${bizTitle}-'
 
 const STATUS_OPTIONS: SelectOption[] = [
   { label: '启用', value: 'ENABLED' },
@@ -35,20 +42,19 @@ const BIZ_TYPE_OPTIONS: SelectOption[] = [
   { label: '产品变更', value: 'PRODUCT_CHANGE' },
 ]
 
-const RESOLVER_TYPE_OPTIONS: SelectOption[] = [
-  { label: '按岗位解析', value: 'POSITION' },
-  { label: '指定人', value: 'SPECIFIED' },
-]
-
 const BACK_STRATEGY_OPTIONS: SelectOption[] = [
   { label: '退回上一节点', value: 'PREV_NODE' },
   { label: '退回指定节点', value: 'SPECIFIED_NODE' },
   { label: '终止流程', value: 'TERMINATE' },
 ]
 
+/** 首节点没有上一节点，退回上一节点与退回指定节点均无目标可退，只剩终止流程 */
+const FIRST_NODE_BACK_STRATEGY_OPTIONS: SelectOption[] = BACK_STRATEGY_OPTIONS.filter(
+  (option) => option.value === 'TERMINATE',
+)
+
 const TIMEOUT_STRATEGY_OPTIONS: SelectOption[] = [
   { label: '提醒', value: 'REMIND' },
-  { label: '提醒（默认）', value: 'REMIND_BACK' },
   { label: '上升上级', value: 'ESCALATE' },
   { label: '退回提交人', value: 'BACK_SUBMITTER' },
   { label: '终止流程', value: 'TERMINATE' },
@@ -56,64 +62,36 @@ const TIMEOUT_STRATEGY_OPTIONS: SelectOption[] = [
 
 const OPINION_REQUIRED_OPTIONS: SelectOption[] = [
   { label: '必填', value: 1 },
-  { label: '非必填', value: 0 },
+  { label: '选填', value: 0 },
 ]
+
+/** 固定三节点：名称与顺序锁定，仅允许删除，自定义节点只能追加在其后（R-014） */
+const FIXED_NODES = [
+  { nodeCode: 'INIT_APPROVE_1', nodeName: '初审' },
+  { nodeCode: 'INIT_APPROVE_2', nodeName: '复审' },
+  { nodeCode: 'INIT_FINAL', nodeName: '终审' },
+]
+
+/** 节点编排草稿 */
+interface NodeDraft {
+  nodeCode: string
+  nodeName: string
+  fixed: boolean
+  approver: UserCascadeValue
+  delegate: UserCascadeValue
+  backStrategy: string
+  backTargetNodeCode: string | null
+  opinionRequired: number
+  timeoutStrategy: string
+}
+
+function emptyCascade(): UserCascadeValue {
+  return { orgId: null, deptId: null, positionId: null, userId: null }
+}
 
 function optionLabel(options: SelectOption[], value: SelectValue | null | undefined): string {
   if (value === null || value === undefined) return '—'
   return options.find((option) => option.value === value)?.label ?? String(value)
-}
-
-/** 新增 / 修改模板请求（FlowAddDTO / FlowUpdateDTO） */
-interface FlowPayload {
-  flowName: string
-  bizType: string
-  titleSuffix?: string
-  flowDesc?: string
-  ccUserIds?: string
-  remark?: string
-}
-
-/** 节点编排请求（NodeDTO） */
-interface NodePayload {
-  nodeCode: string
-  nodeName: string
-  resolverType: string
-  orgId: number | null
-  deptId: number | null
-  positionId: number | null
-  approverId: number | null
-  delegateUserId: number | null
-  backStrategy: string | null
-  opinionRequired: number | null
-  timeoutStrategy: string | null
-  timeoutWorkdays: number | null
-  remark: string | null
-}
-
-/** 节点编排草稿：下拉绑定统一用 SelectValue，提交时显式 String()/Number() 转换 */
-interface NodeDraft {
-  nodeCode: string
-  nodeName: string
-  nodeSeq: number
-  resolverType: SelectValue | null
-  orgId: number | null
-  deptId: number | null
-  positionId: number | null
-  approverId: number | null
-  delegateUserId: number | null
-  backStrategy: SelectValue | null
-  timeoutStrategy: SelectValue | null
-  opinionRequired: SelectValue | null
-  timeoutWorkdays: number | null
-  remark: string | null
-}
-
-/** 模板写操作统一走平台审批能力接口（前缀 /config/platform/approval） */
-const flowWriteApi = {
-  add: (payload: FlowPayload) => approvalFlowApi.add(payload),
-  update: (flowId: number, payload: FlowPayload) => approvalFlowApi.update(flowId, payload),
-  saveNodes: (flowId: number, nodes: NodePayload[]) => approvalFlowApi.saveNodes(flowId, nodes),
 }
 
 /* ==================== 模板列表 ==================== */
@@ -125,6 +103,37 @@ const query = reactive({
 
 const loading = ref(false)
 const rows = ref<FlowVO[]>([])
+
+const orgOptions = ref<SelectOption[]>([])
+const allUsers = ref<OrgOptionVO[]>([])
+
+const ccOptions = computed<SelectOption[]>(() =>
+  allUsers.value.map((user) => ({ label: user.path || user.name, value: user.id })),
+)
+
+const userPathMap = computed(() => {
+  const map = new Map<string, string>()
+  allUsers.value.forEach((user) => map.set(user.id, user.name))
+  return map
+})
+
+async function ensureOptions() {
+  if (orgOptions.value.length === 0) {
+    try {
+      const orgs = await orgOptionApi.orgs()
+      orgOptions.value = orgs.map((org) => ({ label: org.name, value: org.id }))
+    } catch {
+      // 选项接口不可用时由请求层提示，不影响模板列表浏览
+    }
+  }
+  if (allUsers.value.length === 0) {
+    try {
+      allUsers.value = await orgOptionApi.users()
+    } catch {
+      // 同上
+    }
+  }
+}
 
 async function load() {
   loading.value = true
@@ -151,158 +160,300 @@ function handleReset() {
   load()
 }
 
-/* ==================== 新增 / 修改 ==================== */
+/** 抄送人 ID 清单为逗号分隔字符串，按字符串透传不做数值转换 */
+function parseIds(text: string | null): string[] {
+  if (!text) return []
+  return text
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+}
+
+function ccText(row: FlowVO): string {
+  const ids = parseIds(row.ccUserIds)
+  if (ids.length === 0) return '—'
+  return ids.map((id) => userPathMap.value.get(id) ?? id).join('、')
+}
+
+/* ==================== 新增 / 修改 / 详情 ==================== */
+type DialogMode = 'create' | 'edit' | 'detail'
+
 const formVisible = ref(false)
-const editingFlowId = ref<number | null>(null)
+const dialogMode = ref<DialogMode>('create')
+const editingFlowId = ref<string | null>(null)
+const editingRemark = ref('')
+const formLoading = ref(false)
 const formSubmitting = ref(false)
-const formRef = ref<InstanceType<typeof StandardFormPage> | null>(null)
 
 const form = reactive({
   flowName: '',
   bizType: null as SelectValue | null,
   titleSuffix: '',
   flowDesc: '',
-  ccUserIds: '',
-  remark: '',
+  ccUserIds: [] as SelectValue[],
 })
 
-const formGroups = [{ key: 'base', title: '模板基础信息' }]
+const nodeDraft = ref<NodeDraft[]>([])
 
-const formRules: FormRules = {
-  flowName: [{ required: true, message: '请输入审批流名称' }],
-  bizType: [{ required: true, message: '请选择业务类型' }],
+const readonly = computed(() => dialogMode.value === 'detail')
+
+/** 自定义节点仅可在终审之后追加，终审被删除后禁止新增 */
+const canAddCustom = computed(() => nodeDraft.value.some((node) => node.nodeCode === 'INIT_FINAL'))
+
+const dialogTitle = computed(() => {
+  if (dialogMode.value === 'create') return '新增审批流模板'
+  return dialogMode.value === 'edit' ? '修改审批流模板' : '审批流模板详情'
+})
+
+function createFixedNode(def: { nodeCode: string; nodeName: string }, index: number): NodeDraft {
+  return {
+    nodeCode: def.nodeCode,
+    nodeName: def.nodeName,
+    fixed: true,
+    approver: emptyCascade(),
+    delegate: emptyCascade(),
+    backStrategy: index === 0 ? 'TERMINATE' : 'PREV_NODE',
+    backTargetNodeCode: null,
+    opinionRequired: 1,
+    timeoutStrategy: 'REMIND',
+  }
 }
 
-function openCreate() {
-  editingFlowId.value = null
+function resetForm() {
   form.flowName = ''
   form.bizType = null
   form.titleSuffix = ''
   form.flowDesc = ''
-  form.ccUserIds = ''
-  form.remark = ''
-  formVisible.value = true
+  form.ccUserIds = []
+  editingRemark.value = ''
+  nodeDraft.value = FIXED_NODES.map(createFixedNode)
 }
 
-function openEdit(row: FlowVO) {
+async function openCreate() {
+  dialogMode.value = 'create'
+  editingFlowId.value = null
+  resetForm()
+  formVisible.value = true
+  await ensureOptions()
+}
+
+async function openDetail(row: FlowVO, mode: 'edit' | 'detail') {
+  dialogMode.value = mode
   editingFlowId.value = row.id
-  form.flowName = row.flowName
-  form.bizType = row.bizType
-  form.titleSuffix = row.titleSuffix ?? ''
-  form.flowDesc = row.flowDesc ?? ''
-  form.ccUserIds = row.ccUserIds ?? ''
-  form.remark = row.remark ?? ''
+  resetForm()
   formVisible.value = true
+  formLoading.value = true
+  try {
+    await ensureOptions()
+    const detail = await approvalFlowApi.detail(row.id, MODULE_CODE)
+    form.flowName = detail.flowName
+    form.bizType = detail.bizType
+    form.titleSuffix = detail.titleSuffix ?? ''
+    form.flowDesc = detail.flowDesc ?? ''
+    form.ccUserIds = parseIds(detail.ccUserIds)
+    editingRemark.value = detail.remark ?? ''
+    nodeDraft.value = detail.nodes.map((node, index) => ({
+      nodeCode: node.nodeCode,
+      nodeName: node.nodeName,
+      fixed: FIXED_NODES.some((item) => item.nodeCode === node.nodeCode),
+      approver: {
+        orgId: node.orgId,
+        deptId: node.deptId,
+        positionId: node.positionId,
+        userId: node.approverId,
+      },
+      delegate: {
+        orgId: node.delegateOrgId ?? node.orgId,
+        deptId: node.delegateDeptId ?? node.deptId,
+        positionId: node.delegatePositionId ?? node.positionId,
+        userId: node.delegateUserId,
+      },
+      backStrategy: node.backStrategy ?? (index === 0 ? 'TERMINATE' : 'PREV_NODE'),
+      backTargetNodeCode: node.backTargetNodeCode ?? null,
+      opinionRequired: node.opinionRequired ?? 0,
+      timeoutStrategy: node.timeoutStrategy === 'REMIND_BACK' ? 'REMIND' : node.timeoutStrategy ?? 'REMIND',
+    }))
+  } finally {
+    formLoading.value = false
+  }
 }
 
-async function handleFormSubmit() {
-  const result = formRef.value?.validate({ flowName: form.flowName, bizType: form.bizType })
-  if (!result?.valid || form.bizType === null) return
+/** 按节点位置给出合法退回策略：其它节点可退回上一节点/指定节点，首节点只剩终止流程 */
+function backStrategyOptions(index: number): SelectOption[] {
+  return index === 0 ? FIRST_NODE_BACK_STRATEGY_OPTIONS : BACK_STRATEGY_OPTIONS
+}
 
-  const payload: FlowPayload = {
-    flowName: form.flowName,
+function backTargetOptions(index: number): SelectOption[] {
+  return nodeDraft.value.slice(0, index).map((node) => ({ label: node.nodeName, value: node.nodeCode }))
+}
+
+function delegateError(node: NodeDraft): string {
+  const approverId = node.approver.userId
+  const delegateId = node.delegate.userId
+  if (approverId !== null && delegateId !== null && approverId === delegateId) {
+    return '⚠ 代理人不能与审批人相同'
+  }
+  return ''
+}
+
+function removeNode(index: number) {
+  if (nodeDraft.value.length <= 1) {
+    message.warning('审批流至少保留一个节点')
+    return
+  }
+  const removed = nodeDraft.value[index]
+  if (removed.nodeCode === 'INIT_FINAL' && nodeDraft.value.some((node) => !node.fixed)) {
+    message.warning('存在自定义节点时不可删除终审节点')
+    return
+  }
+  nodeDraft.value.splice(index, 1)
+  nodeDraft.value.forEach((node) => {
+    if (node.backTargetNodeCode === removed.nodeCode) {
+      node.backTargetNodeCode = null
+    }
+  })
+  // 删除后新首节点没有上一节点，退回策略回落到唯一合法值
+  const firstNode = nodeDraft.value[0]
+  if (firstNode.backStrategy !== 'TERMINATE') {
+    firstNode.backStrategy = 'TERMINATE'
+    firstNode.backTargetNodeCode = null
+  }
+}
+
+/* ==================== 自定义节点 ==================== */
+const customVisible = ref(false)
+const customName = ref('')
+let customSeed = 0
+
+function openCustomNode() {
+  customName.value = ''
+  customVisible.value = true
+}
+
+function confirmCustomNode() {
+  const name = customName.value.trim()
+  if (!name) {
+    message.error('请输入自定义节点名称')
+    return
+  }
+  if (nodeDraft.value.some((node) => node.nodeName === name)) {
+    message.error('节点名称已存在')
+    return
+  }
+  customSeed += 1
+  nodeDraft.value.push({
+    nodeCode: `CUSTOM_${Date.now()}_${customSeed}`,
+    nodeName: name,
+    fixed: false,
+    approver: emptyCascade(),
+    delegate: emptyCascade(),
+    backStrategy: 'PREV_NODE',
+    backTargetNodeCode: null,
+    opinionRequired: 1,
+    timeoutStrategy: 'REMIND',
+  })
+  customVisible.value = false
+}
+
+/* ==================== 保存校验 ==================== */
+const validationVisible = ref(false)
+const validationMessage = ref('')
+
+function validateNodes(): string | null {
+  const nodes = nodeDraft.value
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index]
+    const label = `节点「${node.nodeName}」`
+    if (node.approver.userId === null) {
+      return `${label}请选择审批人`
+    }
+    if (node.delegate.userId === null) {
+      return `${label}请选择代理人`
+    }
+    if (node.approver.userId === node.delegate.userId) {
+      return `${label}代理人不能与审批人相同`
+    }
+    if (index === 0) {
+      if (node.backStrategy !== 'TERMINATE') {
+        return `${label}是首节点，没有上一节点，退回策略只能为终止流程`
+      }
+      continue
+    }
+    if (node.backStrategy === 'SPECIFIED_NODE') {
+      if (!node.backTargetNodeCode) {
+        return `${label}请选择退回目标节点`
+      }
+      if (!backTargetOptions(index).some((option) => option.value === node.backTargetNodeCode)) {
+        return `${label}退回目标节点只能是其之前的节点`
+      }
+    }
+  }
+  return null
+}
+
+function toNodePayload(node: NodeDraft) {
+  return {
+    nodeCode: node.nodeCode,
+    nodeName: node.nodeName,
+    resolverType: 'SPECIFIED',
+    orgId: node.approver.orgId,
+    deptId: node.approver.deptId,
+    positionId: node.approver.positionId,
+    approverId: node.approver.userId,
+    delegateUserId: node.delegate.userId,
+    delegateOrgId: node.delegate.orgId,
+    delegateDeptId: node.delegate.deptId,
+    delegatePositionId: node.delegate.positionId,
+    backTargetNodeCode: node.backStrategy === 'SPECIFIED_NODE' ? node.backTargetNodeCode : null,
+    backStrategy: node.backStrategy,
+    opinionRequired: node.opinionRequired,
+    timeoutStrategy: node.timeoutStrategy,
+  }
+}
+
+async function handleSave() {
+  if (!form.flowName.trim()) {
+    message.error('请输入审批流名称')
+    return
+  }
+  if (form.bizType === null) {
+    message.error('请选择业务类型')
+    return
+  }
+  const nodeError = validateNodes()
+  if (nodeError) {
+    validationMessage.value = nodeError
+    validationVisible.value = true
+    return
+  }
+
+  const payload = {
+    moduleCode: MODULE_CODE,
+    flowName: form.flowName.trim(),
     bizType: String(form.bizType),
     titleSuffix: form.titleSuffix || undefined,
     flowDesc: form.flowDesc || undefined,
-    ccUserIds: form.ccUserIds || undefined,
-    remark: form.remark || undefined,
+    ccUserIds: form.ccUserIds.length > 0 ? form.ccUserIds.map((id) => String(id)).join(',') : undefined,
+    remark: editingRemark.value || undefined,
   }
 
   formSubmitting.value = true
   try {
-    if (editingFlowId.value === null) {
-      await flowWriteApi.add(payload)
-      message.success('审批流模板新增成功，固定三节点由后端自动创建')
+    let flowId = editingFlowId.value
+    if (flowId === null) {
+      flowId = await approvalFlowApi.add(payload)
+      editingFlowId.value = flowId
     } else {
-      await flowWriteApi.update(editingFlowId.value, payload)
-      message.success('审批流模板修改成功')
+      await approvalFlowApi.update(flowId, payload)
     }
+    await approvalFlowApi.saveNodes(flowId, nodeDraft.value.map(toNodePayload), MODULE_CODE)
+    // 保存即启用：模板默认状态为启用
+    await approvalFlowApi.enable(flowId, MODULE_CODE)
+    message.success('审批流模板已保存并启用')
     formVisible.value = false
     await load()
   } finally {
     formSubmitting.value = false
-  }
-}
-
-/* ==================== 详情与节点 ==================== */
-const detailVisible = ref(false)
-const detailLoading = ref(false)
-const detail = ref<FlowDetailVO | null>(null)
-const nodeEditing = ref(false)
-const savingNodes = ref(false)
-const nodeDraft = ref<NodeDraft[]>([])
-
-function toNodeDraft(node: NodeVO): NodeDraft {
-  return {
-    nodeCode: node.nodeCode,
-    nodeName: node.nodeName,
-    nodeSeq: node.nodeSeq,
-    resolverType: node.resolverType,
-    orgId: node.orgId,
-    deptId: node.deptId,
-    positionId: node.positionId,
-    approverId: node.approverId,
-    delegateUserId: node.delegateUserId,
-    backStrategy: node.backStrategy,
-    timeoutStrategy: node.timeoutStrategy,
-    opinionRequired: node.opinionRequired,
-    timeoutWorkdays: node.timeoutWorkdays,
-    remark: node.remark,
-  }
-}
-
-function toNodePayload(node: NodeDraft): NodePayload {
-  return {
-    nodeCode: node.nodeCode,
-    nodeName: node.nodeName,
-    resolverType: String(node.resolverType),
-    orgId: node.orgId,
-    deptId: node.deptId,
-    positionId: node.positionId,
-    approverId: node.approverId,
-    delegateUserId: node.delegateUserId,
-    backStrategy: node.backStrategy === null ? null : String(node.backStrategy),
-    opinionRequired: node.opinionRequired === null ? null : Number(node.opinionRequired),
-    timeoutStrategy: node.timeoutStrategy === null ? null : String(node.timeoutStrategy),
-    timeoutWorkdays: node.timeoutWorkdays,
-    remark: node.remark,
-  }
-}
-
-async function reloadDetail(flowId: number) {
-  const data = await approvalFlowApi.detail(flowId)
-  detail.value = data
-  nodeDraft.value = data.nodes.map(toNodeDraft)
-}
-
-async function openDetail(row: FlowVO) {
-  detail.value = null
-  nodeDraft.value = []
-  nodeEditing.value = false
-  detailVisible.value = true
-  detailLoading.value = true
-  try {
-    await reloadDetail(row.id)
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-function handleCancelNodes() {
-  nodeEditing.value = false
-  nodeDraft.value = (detail.value?.nodes ?? []).map(toNodeDraft)
-}
-
-async function handleSaveNodes() {
-  if (!detail.value) return
-  savingNodes.value = true
-  try {
-    await flowWriteApi.saveNodes(detail.value.id, nodeDraft.value.map(toNodePayload))
-    message.success('节点配置已保存')
-    nodeEditing.value = false
-    await reloadDetail(detail.value.id)
-  } finally {
-    savingNodes.value = false
   }
 }
 
@@ -343,9 +494,9 @@ function toggleStatus(row: FlowVO) {
     !enable,
     async () => {
       if (enable) {
-        await approvalFlowApi.enable(row.id)
+        await approvalFlowApi.enable(row.id, MODULE_CODE)
       } else {
-        await approvalFlowApi.disable(row.id)
+        await approvalFlowApi.disable(row.id, MODULE_CODE)
       }
       message.success(enable ? '模板已启用' : '模板已停用')
       await load()
@@ -355,7 +506,7 @@ function toggleStatus(row: FlowVO) {
 
 function handleCopy(row: FlowVO) {
   askConfirm('复制模板', `确认复制「${row.flowName}」？副本以停用状态生成，可独立调整节点。`, false, async () => {
-    await approvalFlowApi.copy(row.id)
+    await approvalFlowApi.copy(row.id, MODULE_CODE)
     message.success('模板已复制')
     await load()
   })
@@ -363,13 +514,16 @@ function handleCopy(row: FlowVO) {
 
 function handleRemove(row: FlowVO) {
   askConfirm('删除模板', `确认删除「${row.flowName}」？删除后节点配置一并清除，且不可恢复。`, true, async () => {
-    await approvalFlowApi.remove(row.id)
+    await approvalFlowApi.remove(row.id, MODULE_CODE)
     message.success('模板已删除')
     await load()
   })
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  ensureOptions()
+})
 </script>
 
 <template>
@@ -415,7 +569,6 @@ onMounted(load)
             <th>抄送人</th>
             <th>状态</th>
             <th>版本</th>
-            <th>备注</th>
             <th>操作</th>
           </tr>
         </thead>
@@ -425,7 +578,7 @@ onMounted(load)
             <td>{{ row.flowName }}</td>
             <td>{{ optionLabel(BIZ_TYPE_OPTIONS, row.bizType) }}</td>
             <td>{{ row.titleSuffix ?? '—' }}</td>
-            <td>{{ row.ccUserIds ?? '—' }}</td>
+            <td>{{ ccText(row) }}</td>
             <td>
               <YdTag
                 :text="row.status === 'ENABLED' ? '启用' : '停用'"
@@ -433,252 +586,236 @@ onMounted(load)
               />
             </td>
             <td>V{{ row.version }}</td>
-            <td>{{ row.remark ?? '—' }}</td>
             <td class="yd-list-page__row-actions">
-              <button
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_APPROVAL_FLOW_QUERY'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
-                @click="openDetail(row)"
-              >
-                详情
-              </button>
-              <button
+                icon="view"
+                text="查看详情"
+                @click="openDetail(row, 'detail')"
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_APPROVAL_FLOW_UPDATE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
-                @click="openEdit(row)"
-              >
-                修改
-              </button>
-              <button
+                icon="edit"
+                text="修改流程"
+                @click="openDetail(row, 'edit')"
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_APPROVAL_FLOW_STATUS'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="toggle"
+                :text="row.status === 'ENABLED' ? '停用流程' : '启用流程'"
                 @click="toggleStatus(row)"
-              >
-                {{ row.status === 'ENABLED' ? '停用' : '启用' }}
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_APPROVAL_FLOW_COPY'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="copy"
+                text="复制流程"
                 @click="handleCopy(row)"
-              >
-                复制
-              </button>
-              <button
+              />
+              <YdIconButton
                 v-permission="'CONFIG_PLATFORM_APPROVAL_FLOW_DELETE'"
-                type="button"
-                class="yd-btn yd-btn--text yd-btn--sm"
+                icon="delete"
+                type="danger"
+                text="删除流程"
                 :disabled="row.status === 'ENABLED'"
                 @click="handleRemove(row)"
-              >
-                删除
-              </button>
+              />
             </td>
           </tr>
           <tr v-if="rows.length === 0">
-            <td colspan="9" class="yd-list-page__empty-cell">暂无审批流模板</td>
+            <td colspan="8" class="yd-list-page__empty-cell">暂无审批流模板</td>
           </tr>
         </tbody>
       </table>
     </template>
   </StandardListPage>
 
-  <YdDialog
-    v-model:visible="formVisible"
-    :title="editingFlowId === null ? '新增审批流模板' : '修改审批流模板'"
-    :width="680"
-    :show-footer="false"
-  >
-    <StandardFormPage
-      ref="formRef"
-      :groups="formGroups"
-      :rules="formRules"
-      :submitting="formSubmitting"
-      :show-draft="false"
-      :show-cancel="true"
-      submit-text="保存"
-      @submit="handleFormSubmit"
-      @cancel="formVisible = false"
-    >
-      <template #group-base>
+  <YdDialog v-model:visible="formVisible" :title="dialogTitle" :width="1080">
+    <div v-if="formLoading" class="yd-approval-flow__hint">加载中…</div>
+    <div v-else class="yd-approval-flow__form">
+      <section class="yd-card yd-approval-flow__block">
+        <h4 class="yd-approval-flow__block-title">基本信息</h4>
         <div class="yd-form-grid">
           <label class="yd-field">
             <span class="yd-field__label">审批流名称<span class="yd-field__required">*</span></span>
-            <input v-model="form.flowName" class="yd-control" placeholder="请输入名称" />
+            <input v-model="form.flowName" class="yd-control" placeholder="请输入名称" :disabled="readonly" />
+          </label>
+          <label class="yd-field">
+            <span class="yd-field__label">所属模块</span>
+            <span class="yd-control yd-control--readonly">{{ MODULE_LABEL }}</span>
           </label>
           <label class="yd-field">
             <span class="yd-field__label">业务类型<span class="yd-field__required">*</span></span>
-            <YdSelect v-model="form.bizType" :options="BIZ_TYPE_OPTIONS" placeholder="请选择业务类型" />
-          </label>
-          <label class="yd-field">
-            <span class="yd-field__label">标题后缀</span>
-            <input v-model="form.titleSuffix" class="yd-control" placeholder="审批标题自定义后缀" />
-            <span class="yd-field__desc">标题前缀由后端固定为「业务标题-」</span>
+            <YdSelect
+              v-model="form.bizType"
+              :options="BIZ_TYPE_OPTIONS"
+              placeholder="请选择业务类型"
+              :disabled="readonly"
+            />
           </label>
           <label class="yd-field">
             <span class="yd-field__label">抄送人</span>
-            <input v-model="form.ccUserIds" class="yd-control" placeholder="多个 userId 用英文逗号分隔" />
+            <YdMultiSelect
+              v-model="form.ccUserIds"
+              :options="ccOptions"
+              placeholder="可选，支持多选"
+              :disabled="readonly"
+            />
           </label>
-          <label class="yd-field">
+          <label class="yd-field yd-form-grid__wide">
+            <span class="yd-field__label">标题模板</span>
+            <span class="yd-title-template">
+              <code class="yd-title-template__prefix">{{ TITLE_PREFIX }}</code>
+              <input
+                v-model="form.titleSuffix"
+                class="yd-control"
+                placeholder="自定义标题后缀"
+                :disabled="readonly"
+              />
+            </span>
+          </label>
+          <label class="yd-field yd-form-grid__wide">
             <span class="yd-field__label">流程说明</span>
-            <YdTextarea v-model="form.flowDesc" :rows="2" :maxlength="500" placeholder="流程说明" />
+            <YdTextarea
+              v-model="form.flowDesc"
+              :rows="2"
+              :maxlength="500"
+              placeholder="流程说明"
+              :disabled="readonly"
+            />
           </label>
-          <label class="yd-field">
-            <span class="yd-field__label">备注</span>
-            <YdTextarea v-model="form.remark" :rows="2" :maxlength="500" placeholder="备注说明" />
-          </label>
-        </div>
-      </template>
-    </StandardFormPage>
-  </YdDialog>
-
-  <YdDialog v-model:visible="detailVisible" title="审批流模板详情" :width="1180">
-    <div v-if="detailLoading" class="yd-approval-flow__hint">加载中…</div>
-    <div v-else-if="detail" class="yd-approval-flow__detail">
-      <section class="yd-card yd-approval-flow__block">
-        <h4 class="yd-approval-flow__block-title">模板基本信息</h4>
-        <div class="yd-approval-flow__grid">
-          <p><span>审批流编号</span>{{ detail.flowCode }}</p>
-          <p><span>审批流名称</span>{{ detail.flowName }}</p>
-          <p><span>业务类型</span>{{ optionLabel(BIZ_TYPE_OPTIONS, detail.bizType) }}</p>
-          <p><span>状态</span>{{ detail.status === 'ENABLED' ? '启用' : '停用' }}</p>
-          <p><span>标题模板</span>{{ detail.titlePrefix ?? '—' }}{{ detail.titleSuffix ?? '' }}</p>
-          <p><span>抄送人</span>{{ detail.ccUserIds ?? '—' }}</p>
-          <p><span>版本</span>V{{ detail.version }}</p>
-          <p><span>备注</span>{{ detail.remark ?? '—' }}</p>
-          <p class="yd-approval-flow__grid-wide"><span>流程说明</span>{{ detail.flowDesc ?? '—' }}</p>
         </div>
       </section>
 
-      <section class="yd-card yd-approval-flow__block">
-        <h4 class="yd-approval-flow__block-title">审批节点</h4>
+      <section class="yd-approval-flow__block">
+        <h4 class="yd-approval-flow__block-title">流程节点</h4>
         <p class="yd-approval-flow__note">
-          固定三节点名称为「初审 → 复审 → 终审」，名称与顺序由后端维护、不可修改；仅可调整审批人解析方式、退回策略、超时策略与时限、意见是否必填。
+          固定三节点「初审 → 复审 → 终审」名称与顺序锁定不可修改，可删除，至少保留一个节点；自定义节点仅可追加在终审之后。
         </p>
-        <div class="yd-approval-flow__table-wrap">
-          <table class="yd-table">
-            <thead>
-              <tr>
-                <th>节点名称</th>
-                <th>顺序</th>
-                <th>审批人解析方式</th>
-                <th>机构 ID</th>
-                <th>部门 ID</th>
-                <th>岗位 ID</th>
-                <th>审批人 ID</th>
-                <th>代理人 ID</th>
-                <th>退回策略</th>
-                <th>超时策略</th>
-                <th>时限（工作日）</th>
-                <th>意见必填</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="node in nodeDraft" :key="node.nodeCode">
-                <td>{{ node.nodeName }}</td>
-                <td>{{ node.nodeSeq }}</td>
-                <td>
-                  <YdSelect
-                    v-if="nodeEditing"
-                    v-model="node.resolverType"
-                    :options="RESOLVER_TYPE_OPTIONS"
-                  />
-                  <span v-else>{{ optionLabel(RESOLVER_TYPE_OPTIONS, node.resolverType) }}</span>
-                </td>
-                <td>
-                  <YdNumberInput v-if="nodeEditing" v-model="node.orgId" :min="1" placeholder="机构 ID" />
-                  <span v-else>{{ node.orgId ?? '—' }}</span>
-                </td>
-                <td>
-                  <YdNumberInput v-if="nodeEditing" v-model="node.deptId" :min="1" placeholder="部门 ID" />
-                  <span v-else>{{ node.deptId ?? '—' }}</span>
-                </td>
-                <td>
-                  <YdNumberInput v-if="nodeEditing" v-model="node.positionId" :min="1" placeholder="岗位 ID" />
-                  <span v-else>{{ node.positionId ?? '—' }}</span>
-                </td>
-                <td>
-                  <YdNumberInput v-if="nodeEditing" v-model="node.approverId" :min="1" placeholder="审批人 ID" />
-                  <span v-else>{{ node.approverId ?? '—' }}</span>
-                </td>
-                <td>
-                  <YdNumberInput
-                    v-if="nodeEditing"
-                    v-model="node.delegateUserId"
-                    :min="1"
-                    placeholder="代理人 ID"
-                  />
-                  <span v-else>{{ node.delegateUserId ?? '—' }}</span>
-                </td>
-                <td>
-                  <YdSelect
-                    v-if="nodeEditing"
-                    v-model="node.backStrategy"
-                    :options="BACK_STRATEGY_OPTIONS"
-                  />
-                  <span v-else>{{ optionLabel(BACK_STRATEGY_OPTIONS, node.backStrategy) }}</span>
-                </td>
-                <td>
-                  <YdSelect
-                    v-if="nodeEditing"
-                    v-model="node.timeoutStrategy"
-                    :options="TIMEOUT_STRATEGY_OPTIONS"
-                  />
-                  <span v-else>{{ optionLabel(TIMEOUT_STRATEGY_OPTIONS, node.timeoutStrategy) }}</span>
-                </td>
-                <td>
-                  <YdNumberInput
-                    v-if="nodeEditing"
-                    v-model="node.timeoutWorkdays"
-                    :min="1"
-                    placeholder="空按紧急程度默认"
-                  />
-                  <span v-else>{{ node.timeoutWorkdays ?? '—' }}</span>
-                </td>
-                <td>
-                  <YdSelect
-                    v-if="nodeEditing"
-                    v-model="node.opinionRequired"
-                    :options="OPINION_REQUIRED_OPTIONS"
-                  />
-                  <span v-else>{{ optionLabel(OPINION_REQUIRED_OPTIONS, node.opinionRequired) }}</span>
-                </td>
-              </tr>
-              <tr v-if="nodeDraft.length === 0">
-                <td colspan="12" class="yd-list-page__empty-cell">暂无审批节点</td>
-              </tr>
-            </tbody>
-          </table>
+
+        <div class="yd-node-list">
+          <article v-for="(node, index) in nodeDraft" :key="node.nodeCode" class="yd-card yd-node-card">
+            <header class="yd-node-card__header">
+              <span class="yd-node-card__index">{{ index + 1 }}</span>
+              <span class="yd-node-card__name">{{ node.nodeName }}</span>
+              <YdTag v-if="node.fixed" text="固定节点" type="info" size="small" />
+              <YdTag v-else text="自定义节点" type="warning" size="small" />
+              <YdIconButton
+                v-if="!readonly"
+                class="yd-node-card__remove"
+                icon="delete"
+                type="danger"
+                text="删除节点"
+                :disabled="nodeDraft.length <= 1"
+                @click="removeNode(index)"
+              />
+            </header>
+
+            <div class="yd-node-card__section">
+              <span class="yd-node-card__label">审批人<span class="yd-field__required">*</span></span>
+              <UserCascadeSelect
+                v-model="node.approver"
+                :org-options="orgOptions"
+                :disabled="readonly"
+              />
+            </div>
+
+            <div class="yd-node-card__section">
+              <span class="yd-node-card__label">代理人<span class="yd-field__required">*</span></span>
+              <UserCascadeSelect
+                v-model="node.delegate"
+                :org-options="orgOptions"
+                :exclude-user-id="node.approver.userId"
+                :disabled="readonly"
+              />
+              <p v-if="delegateError(node)" class="yd-node-card__error">{{ delegateError(node) }}</p>
+            </div>
+
+            <div class="yd-node-card__ops">
+              <label class="yd-field">
+                <span class="yd-field__label">退回策略</span>
+                <YdSelect
+                  v-model="node.backStrategy"
+                  :options="backStrategyOptions(index)"
+                  :disabled="readonly"
+                />
+              </label>
+              <label v-if="index > 0 && node.backStrategy === 'SPECIFIED_NODE'" class="yd-field">
+                <span class="yd-field__label">退回目标节点</span>
+                <YdSelect
+                  v-model="node.backTargetNodeCode"
+                  :options="backTargetOptions(index)"
+                  placeholder="请选择目标节点"
+                  :disabled="readonly"
+                />
+              </label>
+              <div class="yd-field">
+                <span class="yd-field__label">审批意见属性</span>
+                <YdRadioGroup
+                  v-model="node.opinionRequired"
+                  :options="OPINION_REQUIRED_OPTIONS"
+                  :disabled="readonly"
+                />
+              </div>
+              <label class="yd-field">
+                <span class="yd-field__label">超时策略</span>
+                <YdSelect v-model="node.timeoutStrategy" :options="TIMEOUT_STRATEGY_OPTIONS" :disabled="readonly" />
+              </label>
+            </div>
+            <p v-if="index === 0" class="yd-node-card__tip">
+              首节点没有上一节点，「退回上一节点」「退回指定节点」不成立，退回策略只能为终止流程。
+            </p>
+          </article>
+        </div>
+
+        <div v-if="!readonly" class="yd-node-list__footer">
+          <button
+            type="button"
+            class="yd-btn yd-btn--dashed"
+            :disabled="!canAddCustom"
+            @click="openCustomNode"
+          >
+            ＋ 终审后新增自定义节点
+          </button>
+          <span v-if="!canAddCustom" class="yd-node-list__tip">终审节点已删除，无法新增自定义节点</span>
         </div>
       </section>
     </div>
 
     <template #footer>
-      <button
-        v-if="!nodeEditing"
-        v-permission="'CONFIG_PLATFORM_APPROVAL_FLOW_NODE'"
-        type="button"
-        class="yd-btn"
-        :disabled="detailLoading || !detail"
-        @click="nodeEditing = true"
-      >
-        节点编排
-      </button>
+      <template v-if="readonly">
+        <button type="button" class="yd-btn" @click="formVisible = false">关闭</button>
+      </template>
       <template v-else>
-        <button type="button" class="yd-btn" @click="handleCancelNodes">取消编排</button>
+        <button type="button" class="yd-btn" :disabled="formSubmitting" @click="formVisible = false">
+          取消
+        </button>
         <button
           type="button"
           class="yd-btn yd-btn--primary"
-          :disabled="savingNodes"
-          @click="handleSaveNodes"
+          :disabled="formSubmitting"
+          @click="handleSave"
         >
-          {{ savingNodes ? '保存中…' : '保存节点' }}
+          {{ formSubmitting ? '保存中…' : '保存' }}
         </button>
       </template>
-      <button type="button" class="yd-btn" @click="detailVisible = false">关闭</button>
+    </template>
+  </YdDialog>
+
+  <YdDialog v-model:visible="customVisible" title="新增自定义节点" :width="420">
+    <label class="yd-field">
+      <span class="yd-field__label">节点名称<span class="yd-field__required">*</span></span>
+      <input v-model="customName" class="yd-control" placeholder="请输入节点名称" />
+    </label>
+    <template #footer>
+      <button type="button" class="yd-btn" @click="customVisible = false">取消</button>
+      <button type="button" class="yd-btn yd-btn--primary" @click="confirmCustomNode">确定</button>
+    </template>
+  </YdDialog>
+
+  <YdDialog v-model:visible="validationVisible" title="无法保存" :width="420">
+    <p class="yd-approval-flow__validation">{{ validationMessage }}</p>
+    <template #footer>
+      <button type="button" class="yd-btn yd-btn--primary" @click="validationVisible = false">知道了</button>
     </template>
   </YdDialog>
 
@@ -708,10 +845,10 @@ onMounted(load)
   text-align: center;
 }
 
-.yd-approval-flow__detail {
+.yd-approval-flow__form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .yd-approval-flow__block {
@@ -724,31 +861,6 @@ onMounted(load)
   font-weight: 600;
 }
 
-.yd-approval-flow__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px 16px;
-  font-size: 12px;
-}
-
-.yd-approval-flow__grid > p {
-  display: flex;
-  gap: 8px;
-}
-
-.yd-approval-flow__grid > p > span:first-child {
-  min-width: 84px;
-  color: var(--yd-text-tertiary);
-}
-
-.yd-approval-flow__grid-wide {
-  grid-column: 1 / -1;
-}
-
-.yd-approval-flow__table-wrap {
-  overflow-x: auto;
-}
-
 .yd-approval-flow__note {
   margin-bottom: 10px;
   color: var(--yd-text-tertiary);
@@ -756,9 +868,137 @@ onMounted(load)
   line-height: 1.6;
 }
 
+.yd-approval-flow__validation {
+  color: var(--yd-danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .yd-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.yd-form-grid__wide {
+  grid-column: 1 / -1;
+}
+
+.yd-control--readonly {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--yd-border-light);
+  border-radius: var(--yd-radius);
+  background: var(--yd-bg-subtle);
+  color: var(--yd-text-secondary);
+}
+
+.yd-title-template {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.yd-title-template__prefix {
+  padding: 4px 8px;
+  border-radius: var(--yd-radius);
+  background: var(--yd-primary-ring);
+  color: var(--yd-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.yd-node-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.yd-node-card {
+  padding: 12px 14px;
+}
+
+.yd-node-card__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.yd-node-card__index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--yd-primary);
+  color: var(--yd-text-inverse);
+  font-size: 11px;
+}
+
+.yd-node-card__name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.yd-node-card__remove {
+  margin-left: auto;
+}
+
+.yd-node-card__section {
+  margin-bottom: 10px;
+}
+
+.yd-node-card__label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--yd-text-secondary);
+  font-size: 12px;
+}
+
+.yd-node-card__error {
+  margin-top: 6px;
+  color: var(--yd-danger);
+  font-size: 12px;
+}
+
+.yd-node-card__tip {
+  margin-top: 8px;
+  color: var(--yd-text-tertiary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.yd-node-card__ops {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--yd-border-light);
+}
+
+.yd-node-list__footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.yd-node-list__tip {
+  color: var(--yd-text-tertiary);
+  font-size: 12px;
+}
+
+.yd-btn--dashed {
+  border-style: dashed;
+}
+
+.yd-btn--danger {
+  color: var(--yd-danger);
 }
 </style>

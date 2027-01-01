@@ -151,7 +151,7 @@ public class ProductChangeServiceImpl implements ProductChangeService {
     @Transactional(rollbackFor = Exception.class)
     public void submit(Long versionId, ChangeSubmitDTO dto, String idempotentKey) {
         withIdempotent(BIZ_TYPE_SUBMIT, idempotentKey, () -> {
-            doSubmit(versionId, dto);
+            doSubmit(versionId, dto, idempotentKey);
             return null;
         });
     }
@@ -296,8 +296,10 @@ public class ProductChangeServiceImpl implements ProductChangeService {
 
     /**
      * 提交变更：草稿且存在变更项；关键要素须确认存量影响；走审批或强制通道。
+     * <p>
+     * 审批提交沿用本次提交的幂等键透传（R-035），防止跨服务重复创建审批实例。
      */
-    private void doSubmit(Long versionId, ChangeSubmitDTO dto) {
+    private void doSubmit(Long versionId, ChangeSubmitDTO dto, String idempotentKey) {
         Long userId = requireUser();
         PrdProductVersion version = requireVersion(versionId);
         PrdProduct product = requireProduct(version.getProductId());
@@ -334,7 +336,7 @@ public class ProductChangeServiceImpl implements ProductChangeService {
             throw new BizException(ErrorCode.PRODUCT_CHANGE_STATUS_CONFLICT);
         }
         ApprovalInstanceDTO instance = productApprovalGateway.submit(buildSubmitCommand(version, product, userId),
-                null);
+                idempotentKey);
         if (instance == null || instance.getId() == null) {
             throw new BizException(ErrorCode.SYSTEM_ERROR, "审批实例创建失败");
         }

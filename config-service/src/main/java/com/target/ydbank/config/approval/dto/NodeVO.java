@@ -42,6 +42,18 @@ public class NodeVO implements Serializable {
     /** 代理人 userId */
     private Long delegateUserId;
 
+    /** 代理人所属机构 ID */
+    private Long delegateOrgId;
+
+    /** 代理人所属部门 ID */
+    private Long delegateDeptId;
+
+    /** 代理人所属岗位 ID */
+    private Long delegatePositionId;
+
+    /** 退回指定节点时的目标节点编号 */
+    private String backTargetNodeCode;
+
     /** 退回策略 */
     private String backStrategy;
 

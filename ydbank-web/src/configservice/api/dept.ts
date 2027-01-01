@@ -7,10 +7,10 @@ import { configApi } from './client'
 
 /** 部门视图 */
 export interface SysDeptVO {
-  id: number
+  id: string
   deptCode: string
   deptName: string
-  orgId: number
+  orgId: string
   orgName: string
   sortNo: number
   /** ENABLED-启用 / DISABLED-停用 */
@@ -24,7 +24,7 @@ export interface SysDeptVO {
 
 /** 部门查询条件 */
 export interface SysDeptQuery {
-  orgId?: number | null
+  orgId?: string | null
   deptCode?: string
   deptName?: string
   status?: string
@@ -36,25 +36,25 @@ export interface SysDeptQuery {
 export interface SysDeptSave {
   deptCode: string
   deptName: string
-  orgId: number | null
+  orgId: string | null
   sortNo?: number | null
   remark?: string
   version?: number
 }
 
 export const deptApi = {
-  /** 新增部门，返回部门 ID */
-  add: (payload: SysDeptSave) => configApi.post<number>('/org/dept', payload),
+  /** 新增部门，返回部门 ID（后端 Result<Long>，JSON 为字符串） */
+  add: (payload: SysDeptSave) => configApi.post<string>('/org/dept', payload),
   /** 修改部门 */
-  update: (deptId: number, payload: SysDeptSave) => configApi.put<void>(`/org/dept/${deptId}`, payload),
+  update: (deptId: string, payload: SysDeptSave) => configApi.put<void>(`/org/dept/${deptId}`, payload),
   /** 删除部门，被岗位或用户引用时仅可停用 */
-  remove: (deptId: number) => configApi.delete<void>(`/org/dept/${deptId}`),
+  remove: (deptId: string) => configApi.delete<void>(`/org/dept/${deptId}`),
   /** 启用部门 */
-  enable: (deptId: number) => configApi.post<void>(`/org/dept/${deptId}/enable`),
+  enable: (deptId: string) => configApi.post<void>(`/org/dept/${deptId}/enable`),
   /** 停用部门 */
-  disable: (deptId: number) => configApi.post<void>(`/org/dept/${deptId}/disable`),
+  disable: (deptId: string) => configApi.post<void>(`/org/dept/${deptId}/disable`),
   /** 部门详情 */
-  get: (deptId: number) => configApi.get<SysDeptVO>(`/org/dept/${deptId}`),
+  get: (deptId: string) => configApi.get<SysDeptVO>(`/org/dept/${deptId}`),
   /** 按机构筛选分页查询部门 */
   page: (query: SysDeptQuery) => configApi.get<PageResult<SysDeptVO>>('/org/dept', query),
 }

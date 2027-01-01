@@ -6,15 +6,15 @@ import { productApi } from './client'
 
 /** 附件类型视图 */
 export interface AttachTypeVO {
-  id: number
-  prodTypeId: number
+  id: string
+  prodTypeId: string
   attachCode: string
   attachName: string
   /** 1-必需 / 0-可选 */
   requiredFlag: number
   /** 1-可生成 / 0-仅可上传 */
   generableFlag: number
-  docTemplateId: number | null
+  docTemplateId: string | null
   sortNo: number
   /** ENABLED-启用 / DISABLED-停用 */
   status: string
@@ -25,7 +25,7 @@ export interface AttachTypeVO {
 
 export const attachTypeApi = {
   /** 按产品类型查询附件类型清单 */
-  list: (prodTypeId: number, status?: string) =>
+  list: (prodTypeId: string, status?: string) =>
     productApi.get<AttachTypeVO[]>('/attach-type/list', { prodTypeId, status }),
 }
 

@@ -7,6 +7,7 @@ import com.target.ydbank.iam.core.Result;
 import com.target.ydbank.product.dto.AttachmentGenerateDTO;
 import com.target.ydbank.product.dto.AttachmentUploadDTO;
 import com.target.ydbank.product.dto.GenBatchVO;
+import com.target.ydbank.product.dto.ProductFileCatalogVO;
 import com.target.ydbank.product.dto.ProductFileQueryDTO;
 import com.target.ydbank.product.dto.ProductFileVO;
 import com.target.ydbank.product.service.ProductFileService;
@@ -39,6 +40,16 @@ public class ProductFileController {
 
     public ProductFileController(ProductFileService productFileService) {
         this.productFileService = productFileService;
+    }
+
+    /**
+     * 产品文件清单：按产品列示全部应有文件（审批单与各附件类型），含尚未生成的行与可执行操作。
+     */
+    @Permission(code = "PRODUCT_FILE_LIST", name = "产品文件列表查询",
+            type = PermissionType.QUERY, page = "PRODUCT_CONFIG_FILE")
+    @GetMapping("/{productId}/catalog")
+    public Result<ProductFileCatalogVO> catalog(@PathVariable("productId") Long productId) {
+        return Result.ok(productFileService.catalog(productId));
     }
 
     /**

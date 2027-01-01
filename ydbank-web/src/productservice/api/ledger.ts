@@ -39,13 +39,13 @@ export interface ProductChannelVO {
 
 /** 产品台账视图 */
 export interface ProductVO {
-  id: number
+  id: string
   prodCode: string
   prodName: string
-  prodTypeId: number
+  prodTypeId: string
   prodTypeCode: string
   prodTypeName: string
-  catalogId: number | null
+  catalogId: string | null
   catalogName: string | null
   currency: string
   /** 产品状态，见 constant/product.ts PRODUCT_STATUS_OPTIONS */
@@ -61,11 +61,11 @@ export interface ProductVO {
   /** 1-完整 / 0-未完整 */
   issueCompleteFlag: number
   shelfStatus: string | null
-  ownerUserId: number | null
-  createBy: number | null
+  ownerUserId: string | null
+  createBy: string | null
   createTime: string
   updateTime: string
-  approvalInstanceId: number | null
+  approvalInstanceId: string | null
   approvalInstanceNo: string | null
   approvalStatus: string | null
   /** 可执行动作：EDIT/ISSUE_FILL/FILE_MANAGE/SUBMIT_APPROVAL/SHELF/UNSHELF/CHANGE */
@@ -89,22 +89,21 @@ export interface ProductFieldValue {
 export interface ProductQuery {
   prodName?: string
   prodCode?: string
-  prodTypeId?: number
+  prodTypeId?: string
   prodStatus?: string
-  catalogId?: number
-  createBy?: number
+  catalogId?: string
+  createBy?: string
   createDateFrom?: string
   createDateTo?: string
   pageNum?: number
   pageSize?: number
 }
 
-/** 产品申报保存请求 */
+/** 产品申报保存请求：产品代码由系统生成，请求不再携带（R-023） */
 export interface ProductSave {
-  prodTypeId?: number | null
-  prodCode: string
+  prodTypeId?: string | null
   prodName: string
-  catalogId?: number | null
+  catalogId?: string | null
   currency?: string
   remark?: string
   version?: number
@@ -113,30 +112,30 @@ export interface ProductSave {
 
 /** 提交审批结果 */
 export interface ProductSubmitResult {
-  productId: number
+  productId: string
   prodStatus: string
-  instanceId: number | null
+  instanceId: string | null
   instanceNo: string | null
   approvalStatus: string | null
-  approvalFileId: number | null
+  approvalFileId: string | null
 }
 
 export const ledgerApi = {
   /** 台账分页查询 */
   page: (query: ProductQuery) => productApi.get<PageResult<ProductVO>>('/ledger', query),
   /** 产品详情 */
-  detail: (productId: number) => productApi.get<ProductDetailVO>(`/ledger/${productId}`),
+  detail: (productId: string) => productApi.get<ProductDetailVO>(`/ledger/${productId}`),
   /** 新增产品草稿，返回产品 ID */
-  createDraft: (payload: ProductSave) => productApi.post<number>('/ledger/draft', payload),
+  createDraft: (payload: ProductSave) => productApi.post<string>('/ledger/draft', payload),
   /** 保存草稿：仅草稿状态可修改 */
-  updateDraft: (productId: number, payload: ProductSave) =>
+  updateDraft: (productId: string, payload: ProductSave) =>
     productApi.put<void>(`/ledger/${productId}/draft`, payload),
   /** 删除草稿：产品代码不释放 */
-  deleteDraft: (productId: number) => productApi.delete<void>(`/ledger/${productId}`),
+  deleteDraft: (productId: string) => productApi.delete<void>(`/ledger/${productId}`),
   /** 提交申报审批 */
-  submit: (productId: number) => productApi.post<ProductSubmitResult>(`/ledger/${productId}/submit`),
+  submit: (productId: string) => productApi.post<ProductSubmitResult>(`/ledger/${productId}/submit`),
   /** 台账手动提交：待审批且模板可用时重新发起 */
-  manualSubmit: (productId: number) =>
+  manualSubmit: (productId: string) =>
     productApi.post<ProductSubmitResult>(`/ledger/${productId}/manual-submit`),
 }
 

@@ -1,13 +1,16 @@
 package com.target.ydbank.product.support.script;
 
+import com.target.ydbank.product.entity.PrdFieldDef;
 import com.target.ydbank.product.entity.PrdProduct;
 import com.target.ydbank.product.entity.PrdProductExt;
+import com.target.ydbank.product.mapper.PrdFieldDefMapper;
 import com.target.ydbank.product.mapper.PrdProductExtMapper;
 import com.target.ydbank.product.mapper.PrdProductMapper;
 import com.target.ydbank.product.support.DocDataScript;
 import com.target.ydbank.product.support.ProductFieldSupport;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +19,7 @@ import java.util.Map;
  * 内置脚本：产品发行要素取数。
  * <p>
  * 按产品 ID 参数绑定读取 {@code prd_product} 与 {@code prd_product_ext}，
- * 输出字段由产品快照的字段定义动态决定（R-029、R-030）。
+ * 输出字段为产品主表基础要素 + 产品类型最新版本的字段定义（R-029、R-030）。
  */
 @Component
 public class ProductIssueElementScript implements DocDataScript {
@@ -27,13 +30,21 @@ public class ProductIssueElementScript implements DocDataScript {
     /** 产品 ID 参数 */
     public static final String PARAM_PRODUCT_ID = "productId";
 
+    /** 固定输出：产品主表基础要素，与 {@link ProductFieldSupport#collectBaseValues} 的键一致 */
+    private static final List<String> BASE_FIELDS = List.of("prodCode", "prodName", "prodTypeCode", "catalogId",
+            "currency", "minAmount", "execRate", "termValue", "termUnit", "saleStartDate", "saleEndDate", "remark");
+
     private final PrdProductMapper prdProductMapper;
 
     private final PrdProductExtMapper prdProductExtMapper;
 
-    public ProductIssueElementScript(PrdProductMapper prdProductMapper, PrdProductExtMapper prdProductExtMapper) {
+    private final PrdFieldDefMapper prdFieldDefMapper;
+
+    public ProductIssueElementScript(PrdProductMapper prdProductMapper, PrdProductExtMapper prdProductExtMapper,
+                                     PrdFieldDefMapper prdFieldDefMapper) {
         this.prdProductMapper = prdProductMapper;
         this.prdProductExtMapper = prdProductExtMapper;
+        this.prdFieldDefMapper = prdFieldDefMapper;
     }
 
     @Override
@@ -48,7 +59,7 @@ public class ProductIssueElementScript implements DocDataScript {
 
     @Override
     public String getDescription() {
-        return "按产品 ID 取基础要素与已保存的发行阶段字段值，输出字段随产品字段定义动态变化";
+        return "按产品 ID 取基础要素与已保存的发行阶段字段值，结果字段随产品类型字段定义动态变化";
     }
 
     @Override
@@ -58,8 +69,21 @@ public class ProductIssueElementScript implements DocDataScript {
 
     @Override
     public List<String> getOutputFields() {
-        // 输出随产品字段定义动态生成，无固定清单
-        return List.of();
+        // 固定输出为产品主表基础要素，其余字段随产品字段定义动态输出
+        return BASE_FIELDS;
+    }
+
+    @Override
+    public List<String> resolveOutputFields(Long prodTypeId) {
+        List<String> fields = new ArrayList<>(BASE_FIELDS);
+        if (prodTypeId != null) {
+            for (PrdFieldDef def : prdFieldDefMapper.selectLatestByType(prodTypeId)) {
+                if (!fields.contains(def.getFieldCode())) {
+                    fields.add(def.getFieldCode());
+                }
+            }
+        }
+        return fields;
     }
 
     @Override

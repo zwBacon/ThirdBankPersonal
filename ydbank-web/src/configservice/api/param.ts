@@ -6,7 +6,7 @@ import { configApi } from './client'
 
 /** 参数视图 */
 export interface ParamVO {
-  id: number
+  id: string
   moduleCode: string
   /** 参数键，不可修改 */
   paramKey: string
@@ -29,7 +29,7 @@ export const paramApi = {
   /** 查询参数清单 */
   list: (moduleCode?: string) => configApi.get<ParamVO[]>('/platform/param', { moduleCode }),
   /** 修改参数值：参数键不可改 */
-  update: (paramId: number, paramValue: string, version: number) =>
+  update: (paramId: string, paramValue: string, version: number) =>
     configApi.put<ParamVO>(`/platform/param/${paramId}`, { paramValue, version }),
 }
 

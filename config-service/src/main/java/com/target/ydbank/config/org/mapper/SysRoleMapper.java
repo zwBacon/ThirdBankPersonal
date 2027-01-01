@@ -95,6 +95,18 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
             """)
     long countModulesByCodes(@Param("moduleCodes") Collection<String> moduleCodes);
 
+    /**
+     * 查询全部启用模块编码，按排序号升序。超级管理员模块范围使用，不经过角色模块关联。
+     */
+    @Select("""
+            SELECT module_code
+              FROM sys_module
+             WHERE del_flag = 0
+               AND status = 'ENABLED'
+             ORDER BY sort_no, module_code
+            """)
+    List<String> selectEnabledModuleCodes();
+
     /** 统计用户是否存在 */
     @Select("SELECT COUNT(1) FROM sys_user WHERE id = #{userId} AND del_flag = 0")
     long countUserById(@Param("userId") Long userId);

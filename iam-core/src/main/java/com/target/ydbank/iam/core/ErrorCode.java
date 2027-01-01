@@ -172,6 +172,9 @@ public enum ErrorCode {
     PRODUCT_CHANGE_FORCE_FORBIDDEN(40052, "仅超级管理员可发起强制变更"),
     PRODUCT_SALE_UNAVAILABLE(40053, "产品未上架，无可售信息"),
     PRODUCT_CHANNEL_NOT_FOUND(40054, "产品销售渠道不存在"),
+    DOC_TEMPLATE_PARAM_REQUIRED(40055, "取数逻辑缺少必需入参：%s"),
+    DOC_TEMPLATE_PLACEHOLDER_UNRESOLVED(40056, "占位符未完成映射或取数逻辑未返回对应字段，文件生成失败：%s"),
+    DOC_TEMPLATE_RESULT_FIELD_INVALID(40057, "映射的结果字段不属于取数逻辑输出：%s"),
 
     // ==================== 50000–59999 存款中心 ====================
     DEPOSIT_ACCOUNT_NOT_FOUND(50000, "存款账户不存在"),

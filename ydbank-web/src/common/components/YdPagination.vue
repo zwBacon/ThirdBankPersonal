@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<YdPaginationProps>(), {
 
 const emit = defineEmits<YdPaginationEmits>()
 
-const totalPages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
+const totalPages = computed(() => Math.max(1, Math.ceil(Number(props.total) / props.pageSize)))
 
 const pageList = computed<Array<number | '...'>>(() => {
   const pages = totalPages.value

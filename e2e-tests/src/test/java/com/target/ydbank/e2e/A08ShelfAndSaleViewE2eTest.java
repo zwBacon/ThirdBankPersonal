@@ -55,8 +55,9 @@ class A08ShelfAndSaleViewE2eTest extends E2eSupport {
                 "只读契约返回产品要素");
         E2eAssertions.assertEq(productId, contract.path("productId").asLong(), "《产品中心》11.9",
                 "只读契约返回的产品要素必须与上架产品一致");
-        E2eAssertions.assertRule(contract.path("prodCode").asText().startsWith("E2E"), "《产品中心》11.9",
-                "只读契约产品代码必须为本次测试产品", "prodCode=" + contract.path("prodCode"));
+        String detailProdCode = productDetail(productId).path("product").path("prodCode").asText();
+        E2eAssertions.assertEq(detailProdCode, contract.path("prodCode").asText(), "《产品中心》11.9",
+                "只读契约返回的产品代码必须与产品一致（产品代码由系统生成，R-023）");
         String[] requiredElements = {"prodName", "prodTypeCode", "currency", "execRate", "termValue", "termUnit"};
         for (String element : requiredElements) {
             E2eAssertions.assertRule(contract.hasNonNull(element), "《产品中心》11.9",

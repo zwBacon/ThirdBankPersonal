@@ -45,6 +45,19 @@ public interface PrdFieldDefMapper extends BaseMapper<PrdFieldDef> {
                                             @Param("defVersion") Integer defVersion);
 
     /**
+     * 查询指定产品类型最新版本的字段定义，按阶段、排序号升序。
+     */
+    @Select("""
+            SELECT * FROM prd_field_def
+             WHERE prod_type_id = #{prodTypeId}
+               AND del_flag = 0
+               AND def_version = (SELECT MAX(def_version) FROM prd_field_def
+                                   WHERE prod_type_id = #{prodTypeId} AND del_flag = 0)
+             ORDER BY stage, sort_no, id
+            """)
+    List<PrdFieldDef> selectLatestByType(@Param("prodTypeId") Long prodTypeId);
+
+    /**
      * 查询指定产品类型已存在的版本清单及每版字段数量，版本号倒序。
      */
     @Select("""

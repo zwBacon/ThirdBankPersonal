@@ -30,8 +30,8 @@ public class AccessLogService {
                 try {
                     gwAccessLogMapper.insert(accessLog);
                 } catch (Exception ex) {
-                    log.error("访问日志写库失败 traceId={}, path={}",
-                            accessLog.getTraceId(), accessLog.getRequestPath(), ex);
+                    log.error("访问日志写库失败 traceId={}, path={}, accessLog={}",
+                            accessLog.getTraceId(), accessLog.getRequestPath(), accessLog , ex);
                 }
             });
         } catch (RejectedExecutionException ex) {

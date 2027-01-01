@@ -2,9 +2,14 @@ package com.target.ydbank.product.service;
 
 import com.target.ydbank.iam.core.BizException;
 import com.target.ydbank.iam.core.ErrorCode;
+import com.target.ydbank.product.dto.IssueCompletenessVO;
+import com.target.ydbank.product.dto.ProductFileCatalogItemVO;
+import com.target.ydbank.product.dto.ProductFileCatalogVO;
 import com.target.ydbank.product.dto.ProductFileQueryDTO;
+import com.target.ydbank.product.entity.PrdAttachType;
 import com.target.ydbank.product.entity.PrdProduct;
 import com.target.ydbank.product.entity.PrdProductFile;
+import com.target.ydbank.product.mapper.PrdAttachTypeMapper;
 import com.target.ydbank.product.mapper.PrdGenDetailMapper;
 import com.target.ydbank.product.mapper.PrdProductFileMapper;
 import com.target.ydbank.product.mapper.PrdProductMapper;
@@ -24,7 +29,10 @@ import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -35,7 +43,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * 产品文件管理单元测试：R-032 被审批引用不可删除、同名文件生成新版本，
- * 数据范围过滤与附件重新生成委派。
+ * R-026 附件生成门禁，文件清单含未生成行，数据范围过滤与附件重新生成委派。
  */
 @ExtendWith(MockitoExtension.class)
 class ProductFileServiceImplTest {
@@ -43,6 +51,8 @@ class ProductFileServiceImplTest {
     private static final Long USER_ID = 1001L;
 
     private static final Long PRODUCT_ID = 9001L;
+
+    private static final Long TYPE_ID = 7101L;
 
     private static final Long FILE_RECORD_ID = 7001L;
 
@@ -58,6 +68,9 @@ class ProductFileServiceImplTest {
 
     @Mock
     private PrdGenDetailMapper prdGenDetailMapper;
+
+    @Mock
+    private PrdAttachTypeMapper prdAttachTypeMapper;
 
     @Mock
     private ProductFileGateway productFileGateway;
@@ -76,7 +89,7 @@ class ProductFileServiceImplTest {
     @BeforeEach
     void setUp() {
         productFileService = new ProductFileServiceImpl(prdProductMapper, prdProductFileMapper, prdGenDetailMapper,
-                productFileGateway, issueInfoService, redisTemplate);
+                prdAttachTypeMapper, productFileGateway, issueInfoService, redisTemplate);
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         UserContextHolder.set(USER_ID);
@@ -163,6 +176,76 @@ class ProductFileServiceImplTest {
     }
 
     @Test
+    @DisplayName("文件清单：列示未生成的附件行，发行信息不完整时禁止生成与上传（R-026）")
+    void catalogShouldListUngeneratedAttachmentsWithIssueGate() {
+        when(prdProductMapper.selectById(PRODUCT_ID)).thenReturn(product(USER_ID));
+        when(issueInfoService.completeness(PRODUCT_ID)).thenReturn(completeness(false));
+        when(prdProductFileMapper.selectList(any())).thenReturn(List.of());
+        when(prdAttachTypeMapper.selectList(any())).thenReturn(List.of(attachType("PROSPECTUS", "产品说明书", 1)));
+
+        ProductFileCatalogVO catalog = productFileService.catalog(PRODUCT_ID);
+
+        assertEquals(0, catalog.getIssueCompleteFlag().intValue());
+        assertEquals(3, catalog.getItems().size());
+        ProductFileCatalogItemVO declareApproval = catalog.getItems().get(0);
+        assertEquals("APPROVAL", declareApproval.getFileType());
+        assertEquals("NOT_GENERATED", declareApproval.getStatus());
+        assertFalse(declareApproval.isCanPreview());
+        ProductFileCatalogItemVO attachment = catalog.getItems().get(2);
+        assertEquals("ATTACHMENT", attachment.getFileType());
+        assertEquals("NOT_GENERATED", attachment.getStatus());
+        assertEquals(0, attachment.getVersionNo().intValue());
+        assertEquals(0, attachment.getVersionCount().intValue());
+        assertFalse(attachment.isCanGenerate());
+        assertFalse(attachment.isCanUpload());
+        assertEquals("发行信息补充完整后方可生成或上传附件", attachment.getBlockedReason());
+    }
+
+    @Test
+    @DisplayName("文件清单：已生成附件回显版本，被审批引用的文件不可删除（R-032）")
+    void catalogShouldExposeVersionAndReferenceProtection() {
+        when(prdProductMapper.selectById(PRODUCT_ID)).thenReturn(product(USER_ID));
+        when(issueInfoService.completeness(PRODUCT_ID)).thenReturn(completeness(true));
+        PrdProductFile history = file("ATTACHMENT", 0);
+        history.setStatus("HISTORY");
+        history.setVersionNo(1);
+        PrdProductFile enabled = file("ATTACHMENT", 1);
+        enabled.setVersionNo(2);
+        when(prdProductFileMapper.selectList(any())).thenReturn(List.of(enabled, history));
+        when(prdAttachTypeMapper.selectList(any())).thenReturn(List.of(attachType("PROSPECTUS", "产品说明书", 1)));
+
+        ProductFileCatalogVO catalog = productFileService.catalog(PRODUCT_ID);
+
+        ProductFileCatalogItemVO attachment = catalog.getItems().get(2);
+        assertEquals("GENERATED", attachment.getStatus());
+        assertEquals(2, attachment.getVersionNo().intValue());
+        assertEquals(2, attachment.getVersionCount().intValue());
+        assertTrue(attachment.isCanGenerate());
+        assertTrue(attachment.isCanUpload());
+        assertTrue(attachment.isCanRegenerate());
+        assertTrue(attachment.isCanPreview());
+        assertTrue(attachment.isCanDownload());
+        assertFalse(attachment.isCanDelete());
+        assertNull(attachment.getBlockedReason());
+    }
+
+    @Test
+    @DisplayName("文件清单：仅可上传的附件类型不出现生成与重新生成入口")
+    void catalogShouldHideGenerateForUploadOnlyAttachment() {
+        when(prdProductMapper.selectById(PRODUCT_ID)).thenReturn(product(USER_ID));
+        when(issueInfoService.completeness(PRODUCT_ID)).thenReturn(completeness(true));
+        when(prdProductFileMapper.selectList(any())).thenReturn(List.of());
+        when(prdAttachTypeMapper.selectList(any())).thenReturn(List.of(attachType("SCAN_COPY", "扫描件", 0)));
+
+        ProductFileCatalogItemVO attachment = productFileService.catalog(PRODUCT_ID).getItems().get(2);
+
+        assertFalse(attachment.isCanGenerate());
+        assertTrue(attachment.isCanUpload());
+        assertFalse(attachment.isCanRegenerate());
+        assertFalse(attachment.isCanDelete());
+    }
+
+    @Test
     @DisplayName("预览：返回文件柜预签名地址（R-031）")
     void previewShouldReturnPresignUrl() {
         when(prdProductMapper.selectById(PRODUCT_ID)).thenReturn(product(USER_ID));
@@ -180,11 +263,31 @@ class ProductFileServiceImplTest {
         return query;
     }
 
+    private IssueCompletenessVO completeness(boolean complete) {
+        IssueCompletenessVO vo = new IssueCompletenessVO();
+        vo.setComplete(complete);
+        return vo;
+    }
+
+    private PrdAttachType attachType(String attachCode, String attachName, int generableFlag) {
+        PrdAttachType type = new PrdAttachType();
+        type.setId(7201L);
+        type.setProdTypeId(TYPE_ID);
+        type.setAttachCode(attachCode);
+        type.setAttachName(attachName);
+        type.setRequiredFlag(1);
+        type.setGenerableFlag(generableFlag);
+        type.setSortNo(10);
+        type.setStatus("ENABLED");
+        return type;
+    }
+
     private PrdProduct product(Long ownerUserId) {
         PrdProduct product = new PrdProduct();
         product.setId(PRODUCT_ID);
         product.setProdCode("P001");
         product.setProdName("稳利存款");
+        product.setProdTypeId(TYPE_ID);
         product.setOwnerUserId(ownerUserId);
         return product;
     }

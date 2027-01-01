@@ -1,5 +1,6 @@
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\config\GatewayBeanConfig.java
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\config\GatewayProperties.java
+D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\config\MybatisPlusConfig.java
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\config\SecurityProperties.java
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\domain\ApiResource.java
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\domain\ApiResourcePayload.java
@@ -22,3 +23,4 @@ D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydban
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\support\GatewayCacheKeys.java
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\support\GatewayErrorWriter.java
 D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\support\GatewayHeaders.java
+D:\PersonalProject\Programmer\ufs\gateway-service\src\main\java\com\target\ydbank\gateway\support\UserContextHolder.java

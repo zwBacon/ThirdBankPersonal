@@ -39,6 +39,7 @@ import com.target.ydbank.product.mapper.PrdProductMapper;
 import com.target.ydbank.product.mapper.PrdTypeMapper;
 import com.target.ydbank.product.support.ProductApprovalGateway;
 import com.target.ydbank.product.support.ProductApprovalSynchronizer;
+import com.target.ydbank.product.support.ProductCodeGenerator;
 import com.target.ydbank.product.support.ProductConstants;
 import com.target.ydbank.product.support.ProductFieldSupport;
 import com.target.ydbank.product.support.ProductFileGateway;
@@ -64,7 +65,7 @@ import java.util.function.Supplier;
 /**
  * 产品台账与申报实现。
  * <p>
- * 关键约束：产品代码全局唯一且删除不释放（R-023）；创建时快照字段定义版本（R-024）；
+ * 关键约束：产品代码由系统生成、全局唯一且删除不释放（R-023）；创建时快照字段定义版本（R-024）；
  * 写操作携带幂等键（R-035）；状态流转使用条件更新（R-034）；审批拒回落草稿、
  * 无可用模板落待审批（《附录 B.1》《附录 C》R-017）。
  * <p>
@@ -92,6 +93,9 @@ public class ProductServiceImpl implements ProductService {
     /** 缺省币种 */
     private static final String DEFAULT_CURRENCY = "CNY";
 
+    /** 系统生成产品代码的最大尝试次数：仅当历史手工编码占用了同号时重取 */
+    private static final int CODE_ALLOCATE_ATTEMPTS = 5;
+
     /** 默认紧急程度 */
     private static final String DEFAULT_URGENCY = "NORMAL";
 
@@ -118,6 +122,8 @@ public class ProductServiceImpl implements ProductService {
 
     private final ProductApprovalSynchronizer productApprovalSynchronizer;
 
+    private final ProductCodeGenerator productCodeGenerator;
+
     private final ProductFileGateway productFileGateway;
 
     private final ProductFileRegistry productFileRegistry;
@@ -129,6 +135,7 @@ public class ProductServiceImpl implements ProductService {
                               PrdFieldDefMapper prdFieldDefMapper, PrdCatalogMapper prdCatalogMapper,
                               ProductConvert productConvert, ProductApprovalGateway productApprovalGateway,
                               ProductApprovalSynchronizer productApprovalSynchronizer,
+                              ProductCodeGenerator productCodeGenerator,
                               ProductFileGateway productFileGateway, ProductFileRegistry productFileRegistry,
                               StringRedisTemplate redisTemplate) {
         this.prdProductMapper = prdProductMapper;
@@ -140,6 +147,7 @@ public class ProductServiceImpl implements ProductService {
         this.productConvert = productConvert;
         this.productApprovalGateway = productApprovalGateway;
         this.productApprovalSynchronizer = productApprovalSynchronizer;
+        this.productCodeGenerator = productCodeGenerator;
         this.productFileGateway = productFileGateway;
         this.productFileRegistry = productFileRegistry;
         this.redisTemplate = redisTemplate;
@@ -220,14 +228,11 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
-     * 新增草稿：校验产品类型可用与产品代码未被占用，固化字段定义版本快照（R-024）。
+     * 新增草稿：系统生成产品代码，校验产品类型可用并固化字段定义版本快照（R-023、R-024）。
      */
     private Long doCreateDraft(ProductSaveDTO dto) {
         Long userId = requireUser();
         PrdType type = requireEnabledType(dto.getProdTypeId());
-        if (prdProductMapper.countByProdCode(dto.getProdCode()) > 0) {
-            throw new BizException(ErrorCode.PRODUCT_CODE_DUPLICATED);
-        }
         List<PrdFieldDef> defs = prdFieldDefMapper.selectByTypeAndVersion(type.getId(), type.getFieldVersion());
         Map<String, PrdFieldDef> defIndex = ProductFieldSupport.indexByCode(defs);
         Map<String, String> values = ProductFieldSupport.toValueMap(dto.getFields());
@@ -236,6 +241,7 @@ public class ProductServiceImpl implements ProductService {
 
         PrdProduct product = productConvert.toEntity(dto);
         product.setId(IdWorker.getId());
+        product.setProdCode(allocateProdCode(type.getProdTypeCode()));
         product.setProdTypeId(type.getId());
         product.setProdTypeCode(type.getProdTypeCode());
         product.setFieldVersion(type.getFieldVersion());
@@ -257,7 +263,20 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
-     * 保存草稿：仅草稿状态可修改，产品代码可改但不可与其他产品冲突（R-023）。
+     * 系统生成产品代码：取号由 {@link ProductCodeGenerator} 提交，遇到历史编码占用同号时重取（R-023）。
+     */
+    private String allocateProdCode(String prodTypeCode) {
+        for (int attempt = 0; attempt < CODE_ALLOCATE_ATTEMPTS; attempt++) {
+            String prodCode = productCodeGenerator.next(prodTypeCode);
+            if (prdProductMapper.countByProdCode(prodCode) == 0) {
+                return prodCode;
+            }
+        }
+        throw new BizException(ErrorCode.PRODUCT_CODE_DUPLICATED, "产品代码生成冲突，请重试");
+    }
+
+    /**
+     * 保存草稿：仅草稿状态可修改；产品代码由系统生成后不再变更（R-023）。
      */
     private void doUpdateDraft(Long productId, ProductSaveDTO dto) {
         PrdProduct existing = requireProduct(productId);
@@ -267,10 +286,6 @@ public class ProductServiceImpl implements ProductService {
         }
         if (!ProductStatus.DRAFT.name().equals(existing.getProdStatus())) {
             throw new BizException(ErrorCode.PRODUCT_NOT_EDITABLE);
-        }
-        if (!existing.getProdCode().equals(dto.getProdCode())
-                && prdProductMapper.countByProdCodeExcluding(dto.getProdCode(), productId) > 0) {
-            throw new BizException(ErrorCode.PRODUCT_CODE_DUPLICATED);
         }
         List<PrdFieldDef> defs = prdFieldDefMapper.selectByTypeAndVersion(existing.getProdTypeId(),
                 existing.getFieldVersion());

@@ -37,6 +37,9 @@ public class ConfigProductFileGateway implements ProductFileGateway {
     /** 上传文件类型 */
     private static final String FILE_TYPE_UPLOADED = "UPLOADED";
 
+    /** 登记幂等键前缀：按登记单元（存储桶 + 对象路径）派生 */
+    private static final String COMMIT_KEY_PREFIX = ProductConstants.MODULE_CODE + ":FILE_COMMIT:";
+
     private final ConfigFileFeignClient configFileFeignClient;
 
     public ConfigProductFileGateway(ConfigFileFeignClient configFileFeignClient) {
@@ -68,7 +71,7 @@ public class ConfigProductFileGateway implements ProductFileGateway {
                         + upload.getAttachCode(), upload.getFileName(), upload.getStorageBucket(),
                 upload.getStoragePath(), upload.getSizeBytes(), upload.getMimeType(), FILE_TYPE_UPLOADED,
                 ProductConstants.BIZ_TYPE_ATTACHMENT, String.valueOf(productId), prodCode);
-        RemoteFileVO file = unwrap(configFileFeignClient.commit(commit));
+        RemoteFileVO file = unwrap(configFileFeignClient.commit(commit, commitIdempotentKey(commit)));
         return file == null ? null : file.getId();
     }
 
@@ -78,7 +81,7 @@ public class ConfigProductFileGateway implements ProductFileGateway {
                 upload.getFileName(), upload.getStorageBucket(), upload.getStoragePath(), upload.getSizeBytes(),
                 upload.getMimeType(), FILE_TYPE_UPLOADED, ProductConstants.BIZ_TYPE_DOC_TEMPLATE,
                 String.valueOf(templateId), upload.getTemplateCode());
-        RemoteFileVO file = unwrap(configFileFeignClient.commit(commit));
+        RemoteFileVO file = unwrap(configFileFeignClient.commit(commit, commitIdempotentKey(commit)));
         return file == null ? null : file.getId();
     }
 
@@ -105,8 +108,19 @@ public class ConfigProductFileGateway implements ProductFileGateway {
         RemoteFileCommitDTO commit = buildCommit(fileCode, fileName, presign.getBucket(),
                 presign.getObjectName(), (long) bytes.length, TEXT_MIME_TYPE, FILE_TYPE_GENERATED, bizType, bizId,
                 bizNo);
-        RemoteFileVO file = unwrap(configFileFeignClient.commit(commit));
+        RemoteFileVO file = unwrap(configFileFeignClient.commit(commit, commitIdempotentKey(commit)));
         return file == null ? null : file.getId();
+    }
+
+    /**
+     * 内部登记幂等键：按登记单元（存储桶 + 对象路径）派生（R-035）。
+     * <p>
+     * 对象路径由预签名上传时唯一生成，因此同一登记请求重复投递得到同一个键而被去重；
+     * 重新上传或重新生成会取得新的对象路径与新键，仍可按版本继续登记（R-032）。
+     * 派生放在网关内，登记链路上的生成、上传、模板登记三类调用共用同一规则，避免遗漏请求头。
+     */
+    private String commitIdempotentKey(RemoteFileCommitDTO commit) {
+        return COMMIT_KEY_PREFIX + commit.getStorageBucket() + "/" + commit.getStoragePath();
     }
 
     private RemoteFileCommitDTO buildCommit(String fileCode, String fileName, String bucket, String objectName,

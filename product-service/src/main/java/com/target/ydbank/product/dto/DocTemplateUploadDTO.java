@@ -9,7 +9,9 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * 文档模板上传请求：模板文件经预签名地址直传对象存储，产品侧登记元信息并扫描正文占位符（R-031）。
+ * 文档模板上传请求：模板文件经预签名地址直传对象存储，产品侧登记元信息并识别正文占位符（R-031）。
+ * <p>
+ * 取数逻辑与必需入参在上传后单独配置（见 {@link DocTemplateLogicDTO}），上传阶段只关注模板文件本身。
  */
 @Data
 public class DocTemplateUploadDTO implements Serializable {
@@ -31,7 +33,7 @@ public class DocTemplateUploadDTO implements Serializable {
     @Pattern(regexp = "GENERATABLE|FIXED", message = "模板类型只能为 GENERATABLE 或 FIXED")
     private String templateType;
 
-    /** 所属产品类型 ID，可空表示通用 */
+    /** 所属产品类型 ID，可空表示通用；动态取数脚本按此解析结果字段 */
     private Long prodTypeId;
 
     /** 文件名 */
@@ -55,16 +57,8 @@ public class DocTemplateUploadDTO implements Serializable {
     @Size(max = 128, message = "MIME 类型长度不能超过 128")
     private String mimeType;
 
-    /** 模板正文，用于扫描 ${} 占位符；固定文件可不传 */
+    /** 模板正文：上传时由系统从模板文件解析，用于自动识别 ${} 占位符 */
     private String content;
-
-    /** 取数脚本编码，仅可选择已注册脚本 */
-    @Size(max = 128, message = "取数脚本编码长度不能超过 128")
-    private String scriptCode;
-
-    /** 脚本参数配置，JSON 格式 */
-    @Size(max = 1000, message = "脚本参数长度不能超过 1000")
-    private String scriptParams;
 
     /** 备注 */
     @Size(max = 500, message = "备注长度不能超过 500")

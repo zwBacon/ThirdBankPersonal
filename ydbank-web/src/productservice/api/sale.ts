@@ -7,7 +7,7 @@ import { productApi } from './client'
 
 /** 可售产品视图 */
 export interface SaleProductVO {
-  id: number
+  id: string
   prodCode: string
   prodName: string
   prodTypeCode: string
@@ -29,7 +29,7 @@ export interface SaleProductVO {
 export interface SaleProductQuery {
   prodName?: string
   prodCode?: string
-  prodTypeId?: number
+  prodTypeId?: string
   channelCode?: string
   orgCode?: string
   pageNum?: number
@@ -40,7 +40,7 @@ export const saleApi = {
   /** 可售产品分页查询 */
   page: (query: SaleProductQuery) => productApi.get<PageResult<SaleProductVO>>('/sale', query),
   /** 可售产品详情 */
-  detail: (productId: number) => productApi.get<SaleProductVO>(`/sale/${productId}`),
+  detail: (productId: string) => productApi.get<SaleProductVO>(`/sale/${productId}`),
 }
 
 export type SaleApi = typeof saleApi

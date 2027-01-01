@@ -24,6 +24,7 @@ import com.target.ydbank.product.entity.PrdGenBatch;
 import com.target.ydbank.product.entity.PrdGenDetail;
 import com.target.ydbank.product.entity.PrdProduct;
 import com.target.ydbank.product.entity.PrdProductExt;
+import com.target.ydbank.product.entity.PrdType;
 import com.target.ydbank.product.enums.AttachmentSource;
 import com.target.ydbank.product.enums.EnableStatus;
 import com.target.ydbank.product.enums.FieldStage;
@@ -37,6 +38,7 @@ import com.target.ydbank.product.mapper.PrdGenBatchMapper;
 import com.target.ydbank.product.mapper.PrdGenDetailMapper;
 import com.target.ydbank.product.mapper.PrdProductExtMapper;
 import com.target.ydbank.product.mapper.PrdProductMapper;
+import com.target.ydbank.product.mapper.PrdTypeMapper;
 import com.target.ydbank.product.support.IssueCompletenessEngine;
 import com.target.ydbank.product.support.ProductApprovalGateway;
 import com.target.ydbank.product.support.ProductApprovalSynchronizer;
@@ -102,6 +104,8 @@ public class IssueInfoServiceImpl implements IssueInfoService {
 
     private final PrdProductExtMapper prdProductExtMapper;
 
+    private final PrdTypeMapper prdTypeMapper;
+
     private final PrdAttachTypeMapper prdAttachTypeMapper;
 
     private final PrdFieldDefMapper prdFieldDefMapper;
@@ -127,6 +131,7 @@ public class IssueInfoServiceImpl implements IssueInfoService {
     private final StringRedisTemplate redisTemplate;
 
     public IssueInfoServiceImpl(PrdProductMapper prdProductMapper, PrdProductExtMapper prdProductExtMapper,
+                                PrdTypeMapper prdTypeMapper,
                                 PrdAttachTypeMapper prdAttachTypeMapper, PrdFieldDefMapper prdFieldDefMapper,
                                 PrdGenBatchMapper prdGenBatchMapper, PrdGenDetailMapper prdGenDetailMapper,
                                 ProductApprovalGateway productApprovalGateway,
@@ -138,6 +143,7 @@ public class IssueInfoServiceImpl implements IssueInfoService {
                                 StringRedisTemplate redisTemplate) {
         this.prdProductMapper = prdProductMapper;
         this.prdProductExtMapper = prdProductExtMapper;
+        this.prdTypeMapper = prdTypeMapper;
         this.prdAttachTypeMapper = prdAttachTypeMapper;
         this.prdFieldDefMapper = prdFieldDefMapper;
         this.prdGenBatchMapper = prdGenBatchMapper;
@@ -158,14 +164,21 @@ public class IssueInfoServiceImpl implements IssueInfoService {
         productApprovalSynchronizer.sync(product);
         enterIssueFilling(product);
         IssueCompletenessVO completeness = checkCompleteness(product);
+        List<String> missingAttachments = missingRequiredAttachments(product);
         IssueInfoVO vo = new IssueInfoVO();
         vo.setProductId(product.getId());
         vo.setProdCode(product.getProdCode());
         vo.setProdName(product.getProdName());
+        vo.setProdTypeName(loadTypeName(product.getProdTypeId()));
         vo.setProdStatus(product.getProdStatus());
         vo.setFieldVersion(product.getFieldVersion());
         vo.setIssueCompleteFlag(product.getIssueCompleteFlag());
         vo.setBaseInfoLocked(Integer.valueOf(1).equals(product.getIssueCompleteFlag()));
+        vo.setFillable(isFillable(product));
+        vo.setAttachmentEnabled(completeness.isComplete());
+        vo.setMissingRequiredAttachments(missingAttachments);
+        vo.setSubmitEnabled(completeness.isComplete() && missingAttachments.isEmpty()
+                && ProductStatus.ISSUE_FILLING.name().equals(product.getProdStatus()));
         vo.setGroups(buildGroups(product));
         vo.setCompleteness(completeness);
         vo.setAttachments(listAttachments(product));
@@ -417,11 +430,21 @@ public class IssueInfoServiceImpl implements IssueInfoService {
      * 必需附件齐备校验：附件类型中必需项均需存在成功附件记录。
      */
     private void assertRequiredAttachments(PrdProduct product) {
+        List<String> missing = missingRequiredAttachments(product);
+        if (!missing.isEmpty()) {
+            throw new BizException(ErrorCode.PRODUCT_ATTACHMENT_REQUIRED_MISSING, String.join("、", missing));
+        }
+    }
+
+    /**
+     * 未齐备的必需附件名称：必需附件类型均需存在成功附件记录（R-026）。
+     */
+    private List<String> missingRequiredAttachments(PrdProduct product) {
         List<PrdAttachType> required = listAttachTypes(product.getProdTypeId()).stream()
                 .filter(type -> Integer.valueOf(1).equals(type.getRequiredFlag()))
                 .toList();
         if (required.isEmpty()) {
-            return;
+            return List.of();
         }
         Set<Long> present = new LinkedHashSet<>();
         for (PrdGenDetail detail : prdGenDetailMapper.selectSuccessByProduct(product.getId())) {
@@ -435,9 +458,15 @@ public class IssueInfoServiceImpl implements IssueInfoService {
                 missing.add(type.getAttachName());
             }
         }
-        if (!missing.isEmpty()) {
-            throw new BizException(ErrorCode.PRODUCT_ATTACHMENT_REQUIRED_MISSING, String.join("、", missing));
-        }
+        return missing;
+    }
+
+    /**
+     * 产品类型名称：仅供页面顶部只读展示，类型缺失时回退编码。
+     */
+    private String loadTypeName(Long prodTypeId) {
+        PrdType type = prodTypeId == null ? null : prdTypeMapper.selectById(prodTypeId);
+        return type == null ? null : type.getProdTypeName();
     }
 
     private String joinIncompleteFieldNames(IssueCompletenessVO completeness) {
@@ -674,10 +703,17 @@ public class IssueInfoServiceImpl implements IssueInfoService {
     }
 
     private void requireFillable(PrdProduct product) {
-        ProductStatus status = ProductStatus.parse(product.getProdStatus());
-        if (status != ProductStatus.DECLARE_APPROVED && status != ProductStatus.ISSUE_FILLING) {
+        if (!isFillable(product)) {
             throw new BizException(ErrorCode.PRODUCT_STATE_CONFLICT);
         }
+    }
+
+    /**
+     * 发行信息可编辑状态：仅申报通过（首次进入）与发行补充中可写。
+     */
+    private boolean isFillable(PrdProduct product) {
+        ProductStatus status = ProductStatus.parse(product.getProdStatus());
+        return status == ProductStatus.DECLARE_APPROVED || status == ProductStatus.ISSUE_FILLING;
     }
 
     private PrdGenBatch requireBatch(Long productId, Long batchId) {

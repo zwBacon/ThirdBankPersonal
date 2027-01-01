@@ -34,6 +34,7 @@ import io.minio.MinioClient;
 import io.minio.ObjectWriteResponse;
 import io.minio.PutObjectArgs;
 import io.minio.http.Method;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +58,7 @@ import java.util.function.Supplier;
  * 单文件大小上限与存储桶、路径前缀均按模块从 plt_param 读取。
  */
 @Service
+@Slf4j
 public class PlatformFileServiceImpl implements PlatformFileService {
 
     /** 存储桶参数键 */
@@ -133,6 +135,7 @@ public class PlatformFileServiceImpl implements PlatformFileService {
     public FileVO upload(FileUploadDTO meta, MultipartFile file, String idempotentKey) {
         return withIdempotent(BIZ_TYPE_UPLOAD, idempotentKey, () -> {
             if (file == null || file.isEmpty()) {
+                log.info("upload file is empty");
                 throw new BizException(ErrorCode.PARAM_MISSING);
             }
             assertSizeAllowed(file.getSize());
